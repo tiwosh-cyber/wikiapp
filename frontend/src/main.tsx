@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { countClick, countSearch } from './api'
+import { Account } from './Account'
+import { auth, currentUser } from './auth'
+import type { User } from './auth'
+import { AuthDialog } from './AuthDialog'
 import { mediaCredit, onThisDay, search } from './wikipedia'
 import type { Article, HistoryEntry } from './wikipedia'
 import './style.css'
@@ -76,6 +80,30 @@ function App() {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const focusResults = useRef(false)
+  // Trois vues sans routeur (plan §3) ; /admin arrive au lot 3.
+  const [path, setPath] = useState(() => location.pathname)
+  const [user, setUser] = useState<User | null>(null)
+  const [resetToken] = useState(() => new URLSearchParams(location.search).get('token'))
+
+  useEffect(() => {
+    const update = () => setPath(location.pathname)
+    addEventListener('popstate', update)
+    if (auth) void currentUser().then(setUser)
+    if (resetToken) dialog.current?.showModal()
+    return () => removeEventListener('popstate', update)
+  }, [resetToken])
+
+  function navigate(to: string) {
+    if (location.pathname !== to) history.pushState(null, '', to)
+    setPath(to)
+  }
+
+  async function signOut() {
+    // Le JWT déjà émis reste valide au plus 15 min côté serveur (pas de révocation Neon) : limite documentée.
+    try { await auth?.signOut() } catch { /* l'écran est vidé quoi qu'il arrive */ }
+    setUser(null)
+    navigate('/')
+  }
 
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
@@ -139,9 +167,8 @@ function App() {
   }
 
   // Hypothèse DEV Q3 : « Réessayer » (retry) n'est pas une nouvelle recherche soumise.
-  async function submit(event?: FormEvent, retry = false) {
+  async function submit(event?: FormEvent, retry = false, term = query.trim()) {
     event?.preventDefault()
-    const term = query.trim()
     closeSuggestions()
     if (!term) {
       edit('')
@@ -195,18 +222,32 @@ function App() {
         <a className="wordmark" href="./" onClick={event => {
           if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
           event.preventDefault()
+          navigate('/')
           edit('')
           closeSuggestions()
-          input.current?.focus()
+          requestAnimationFrame(() => input.current?.focus())
         }}><span className="monogram" aria-hidden="true">W</span>WikiApp</a>
         <div className="commands">
           <button type="button" className="icon-button" aria-label={dark ? 'Activer le thème clair' : 'Activer le thème sombre'} onClick={toggleTheme}><Icon name={dark ? 'sun' : 'moon'} /></button>
-          <button type="button" className="sign-in" onClick={() => dialog.current?.showModal()}><Icon name="person" />Connexion</button>
+          {user
+            ? <a className="sign-in" href="/compte" aria-current={path === '/compte' ? 'page' : undefined} onClick={event => {
+              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              navigate('/compte')
+            }}><Icon name="person" />Mon espace</a>
+            : <button type="button" className="sign-in" onClick={() => dialog.current?.showModal()}><Icon name="person" />Connexion</button>}
         </div>
       </div>
     </header>
 
-    <main>
+    {path === '/compte' ? <main>
+      <Account user={user} onSignIn={() => dialog.current?.showModal()} onSignOut={() => void signOut()} onRelaunch={term => {
+        // Hypothèse DEV Q3 : relancer depuis l'historique est une nouvelle recherche soumise (comptée et ajoutée).
+        navigate('/')
+        setQuery(term)
+        void submit(undefined, false, term)
+      }} />
+    </main> : <main>
       <section className="hero" aria-labelledby="page-title">
         <h1 id="page-title">WikiApp<span aria-hidden="true">.</span></h1>
         <p>Explorez Wikipédia en français.</p>
@@ -252,18 +293,14 @@ function App() {
           </li>)}
         </ul>}
       </section>}
-    </main>
+    </main>}
 
     <footer className="shell footer">
       <span>WikiApp</span>
       <span>Textes de <a href="https://fr.wikipedia.org/" target="_blank" rel="noreferrer">Wikipédia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noreferrer">CC BY-SA</a></span>
     </footer>
 
-    <dialog ref={dialog} aria-labelledby="dialog-title">
-      <h2 id="dialog-title">Connexion</h2>
-      <p>La connexion n’est pas encore disponible dans cet aperçu. Vous pouvez continuer à rechercher sur Wikipédia.</p>
-      <form method="dialog"><button className="primary">Fermer</button></form>
-    </dialog>
+    <AuthDialog dialog={dialog} resetToken={resetToken} onSignedIn={setUser} />
   </>
 }
 

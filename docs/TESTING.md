@@ -16,7 +16,8 @@ npm.cmd ci --prefix frontend
 uv run --no-project --python .venv python -m pytest api/tests -q -rs
 ```
 
-- `api/tests/test_api.py` : contrat HTTP **sans base** (validation 422, 401 si `Authorization`, 503 réel sans `DATABASE_URL`, normalisation et filtre des termes). Ne prouve aucune écriture SQL.
+- `api/tests/test_api.py` : contrat HTTP **sans base** (validation 422, 503 réel sans `DATABASE_URL`, normalisation et filtre des termes). Lot 2 : refus 401 sur `/api/me`, `/api/history`, `DELETE /api/history[/{id}]` et `POST /api/searches` (sans jeton, expiré, mal signé, `iss` erroné, `alg: none`, HS256, sans `sub`/`exp`, schéma non Bearer, auth non configurée), audience, JWKS injoignable (503), id invalide (422). Jetons signés par une paire Ed25519 générée à chaque exécution (`api/tests/tokens.py`, JWKS servi sans réseau par `conftest.py`). Ne prouve aucune écriture SQL.
+- `api/tests/test_db.py`, lot 2 : historique écrit une fois par événement, aucune écriture pour un jeton invalide, isolation A/B (lecture, suppression d'une entrée de B par A → 404 et ligne intacte, effacement total limité au demandeur), `user_id` dans le corps → 422, `X-Is-Admin`/`X-User-Id` ignorés, rôle lu dans `admin_users`, limite de 50, injection stockée comme texte.
 - `api/tests/test_db.py` : intégration SQL **réelle** (migration rejouée sur schéma neuf puis existant, compteurs, idempotence, 0 résultat, échec, clic suggestion sans recherche, injection stockée comme texte). Ignoré sans `TEST_DATABASE_URL` (URL **directe, non poolée** d'une branche Neon DEV/test). Travaille dans un schéma temporaire `lot1_test_<hex>` supprimé à la fin. Aucune base simulée.
 
 ## Frontend
@@ -43,3 +44,5 @@ uv run --no-project --python .venv python -m uvicorn api.index:app --host 127.0.
 ```
 
 Le serveur Vite du frontend relaie `/api` vers `127.0.0.1:8000` (`frontend/vite.config.ts`). Sans `DATABASE_URL`, l'API répond 503 aux écritures et le frontend l'ignore silencieusement.
+
+Lot 2 : sans `VITE_NEON_AUTH_URL` (dans `frontend/.env.local`, ignoré), le dialogue indique « connexion indisponible ». Avec les variables DEV (`NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` côté API), utiliser uniquement des comptes de test de la branche DEV ; aucun envoi d'e-mail ni connexion Google sans accord (A1).

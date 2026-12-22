@@ -1,7 +1,7 @@
-# WikiApp — phase développement, lot 1 uniquement (local)
-Autorisation de Pierre du 22/12/2026, 08h20 Paris : lot 1 de [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md), en local. Claude Code développe le backend et le frontend ; Codex fait la QA du lot sur le SHA remis ; Dot coordonne et suit Notion. Lire docs/START_HERE.md, docs/IMPLEMENTATION_PLAN.md, docs/APP_FLOW.md et docs/UXUI_DESIGN_SYSTEM.md.
+# WikiApp — cycle N+1 : lot 2 en worktree isolé (local)
+Autorisation de Pierre du 22/12/2026, 08h44 Paris : Claude développe le **lot 2 (N+1)** de [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) pendant la QA du lot 1 (N), uniquement dans le worktree `.worktrees/WikiApp-lot2`, branche `feature/wikiapp-lot2`, base **provisoire** `af5165c`. Dot actualisera la base sur le SHA de N accepté et contrôlera les impacts avant la QA de N+1 par Codex. Lire docs/START_HERE.md, docs/IMPLEMENTATION_PLAN.md, docs/APP_FLOW.md et docs/UXUI_DESIGN_SYSTEM.md.
 
-Interdits sans nouvelle validation : lot 2 et suivants (l'arbitrage A1 bloque le lot 2), authentification réelle, push, merge, déploiement, production, VPS, provisionnement de service (Neon, Vercel). Ne jamais toucher la branche Neon de production. `design-preview/` reste la référence visuelle historique, non modifiée. Ne jamais exposer de secrets.
+Interdits sans nouvelle validation : modifier le dépôt principal, la branche lot 1 ou `main` ; lot 3 et suivants (N+2) ; activation de Google ou de l'association de méthodes tant que A1 n'est pas arbitré ; liaison implicite de comptes ; création de compte réel, envoi d'e-mail ou ressource externe ; push, merge, déploiement, production, VPS, dépense. Ne jamais toucher la branche Neon de production. `design-preview/` reste la référence visuelle historique, non modifiée. Ne jamais exposer de secrets.
 
 Les consignes spécifiques WikiApp ci-dessus priment. Les règles universelles ci-dessous s'appliquent selon la phase et le périmètre autorisés.
 

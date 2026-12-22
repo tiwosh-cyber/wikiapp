@@ -1,6 +1,6 @@
 # DATA — WikiApp
 
-État au lot 1 (22/12/2026). Migration : [api/migrations/001_init.sql](../api/migrations/001_init.sql), idempotente (`IF NOT EXISTS`), schéma `public` uniquement. Le schéma `neon_auth` (géré par Neon) n'est jamais modifié. Les tables d'historique et d'administration (`search_history`, `admin_users`) arriveront au lot 2 dans une migration séparée.
+État au lot 2 en cours (22/12/2026, base provisoire). Migrations idempotentes (`IF NOT EXISTS`), schéma `public` uniquement : [001_init.sql](../api/migrations/001_init.sql) (lot 1) et [002_accounts.sql](../api/migrations/002_accounts.sql) (lot 2). Le schéma `neon_auth` (géré par Neon) n'est jamais modifié.
 
 ## Tables du lot 1 (compteurs anonymes)
 
@@ -24,9 +24,20 @@ Aucune IP, aucun identifiant de visiteur, aucun `user_id`, aucune frappe. `day` 
 - **Idempotence** : chaque événement porte un `event_id` aléatoire. L'insertion dans `event_receipts` et les agrégats sont dans la même transaction ; une retransmission du même `event_id` ne modifie rien.
 - Requêtes SQL paramétrées uniquement.
 
+## Tables du lot 2 (migration [002_accounts.sql](../api/migrations/002_accounts.sql), non appliquée)
+
+| Table | Clé | Contenu | Donnée personnelle |
+|---|---|---|---|
+| `search_history` | `id` (bigserial), index `(user_id, created_at desc)` | `user_id` (`sub` du JWT vérifié), `query` (1 à 300 caractères, espaces de bord retirés), `created_at` | Oui : recherches d'un utilisateur connecté, visibles de lui seul |
+| `admin_users` | `user_id` | `created_at` ; inséré manuellement en SQL par Dot, jamais par l'API | Identifiant de compte |
+
+- **Recherche soumise connectée** : avec un jeton valide, +1 `search_daily` (`signed_in = true`) et une ligne `search_history`, dans la même transaction et sous le même `event_id` (une retransmission n'ajoute rien). Jeton invalide → 401, aucune écriture. Les agrégats restent sans `user_id`.
+- **Lecture** : 50 dernières entrées du demandeur (hypothèse Q7). **Suppression** : `WHERE id = … AND user_id = …` ; une entrée d'un autre compte renvoie 404.
+- **Rôle** : `isAdmin` = présence dans `admin_users` ; jamais lu du jeton, du corps ni d'un en-tête.
+
 ## Conservation
 
-`event_receipts` : 1 jour. Agrégats : durée non décidée (**Q1**).
+`event_receipts` : 1 jour. Agrégats et historique : durée non décidée (**Q1**) ; l'utilisateur peut effacer son historique. Suppression de compte : **Q5**.
 
 ## Migrations
 

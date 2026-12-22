@@ -1,6 +1,6 @@
 # WikiApp — plan d'implémentation
 
-Statut : **plan validé ; lot 1 autorisé par Pierre le 22/12/2026 à 08h20 (Paris), en local uniquement**. Lots 2 à 4 non autorisés ; A1 bloque le lot 2. Aucun push, merge, déploiement, production, VPS ni provisionnement de service. Suivi du lot 1 : §11.
+Statut : **plan validé ; lot 1 autorisé par Pierre le 22/12/2026 à 08h20 (Paris), en local uniquement**. Lot 2 autorisé en N+1 le 22/12/2026 à 08h44, en worktree isolé, sur base provisoire et **sans activation de Google ni de l'association (A1 ouvert)**. Lots 3 et 4 non autorisés. Aucun push, merge, déploiement, production, VPS ni provisionnement de service. Suivi : lot 1 §11, lot 2 §12.
 
 ## 1. Contexte et état constaté
 
@@ -233,3 +233,46 @@ SHA, commandes et sorties (build, pytest, verify), captures 1440, 768 et 390 px 
 - Non vérifié : parcours navigateur → proxy Vite → FastAPI réel (appels HTTP depuis le shell refusés dans la session de Claude) ; montage Vercel (H1, lot 4) — Vercel peut exposer chaque `.py` de `api/` comme fonction, à vérifier en Preview.
 - Limitation de débit non codée : à traiter au lot 4 (pare-feu Vercel), sans IP persistante.
 - Modèle universel DESIGN.md importé à l’identique par Dot.
+
+## 12. Suivi du lot 2 (N+1)
+
+**Statut : N+1 en cours, base provisoire `af5165c`, périmètre indépendant de A1 implémenté en local, NON TESTÉ en exécution** (voir Résultats). Ticket [#2](https://github.com/tiwosh-cyber/wikiapp/issues/2). Branche `feature/wikiapp-lot2` (worktree `.worktrees/WikiApp-lot2`), non poussée. Suite après acceptation de N et rebasage par Dot.
+
+**Livré (indépendant de A1)**
+- `api/auth.py` : vérification du Bearer JWT côté serveur (PyJWT, **EdDSA uniquement**, JWKS `NEON_AUTH_JWKS_URL` en cache, `exp`/`iss`/`sub` obligatoires, `aud` vérifiée si `NEON_AUTH_AUDIENCE` est définie). Émetteur accepté : `NEON_AUTH_BASE_URL` ou son origine (T-JWT). JWKS injoignable → 503 ; tout autre défaut → 401.
+- `api/index.py` : `POST /api/searches` avec jeton valide → agrégat `signed_in = true` + entrée d'historique dans la même transaction idempotente ; jeton invalide → 401 sans écriture. `GET /api/me` (`isAdmin` lu dans `admin_users`), `GET /api/history` (50 dernières, Q7), `DELETE /api/history/{id}` (404 si absente ou d'un autre compte), `DELETE /api/history`. L'identité vient uniquement du `sub` vérifié.
+- `api/migrations/002_accounts.sql` : `search_history`, `admin_users` (idempotente, non appliquée).
+- Frontend : `@neon/auth` 0.9.0 (SDK officiel, dépôt neondatabase/neon-pkgs). `auth.ts` (client créé seulement si `VITE_NEON_AUTH_URL` existe ; `auth.token()` → `data.token` à chaque appel, jamais stocké par WikiApp ; `getJWTToken` n'est pas exposé par `createAuthClient()` en 0.9.0, cf. Résultats), `AuthDialog.tsx` (connexion, inscription, mot de passe oublié, nouveau mot de passe via `?token=`, dans le `dialog` natif existant), `Account.tsx` (E3 `/compte` : liste, relancer, effacer une entrée, tout effacer avec confirmation native, déconnexion), en-tête « Mon espace » une fois connecté. Tokens de l'accueil uniquement. Sans variable DEV : message « connexion indisponible », recherche intacte, en-tête inchangé.
+- Tests : `api/tests/tokens.py` + `conftest.py` (paire Ed25519 générée, JWKS local sans réseau) ; `test_api.py` (refus 401 : sans jeton, expiré, mal signé, `iss` erroné, `alg: none`, HS256, sans `sub`/`exp`, schéma non Bearer ; audience ; JWKS injoignable 503 ; id invalide 422) ; `test_db.py` (isolation A/B, suppression inter-comptes 404 et ligne intacte, en-têtes `X-Is-Admin`/`X-User-Id` ignorés, `user_id` dans le corps 422, rôle lu en base, limite 50, idempotence de l'historique, injection stockée comme texte).
+
+**Bloqué par A1 (non implémenté volontairement)**
+- Google : bouton affiché **désactivé** (« bientôt disponible », `GOOGLE_ENABLED = false`). Aucun appel `signIn.social`, aucune connexion Google réelle.
+- Association de méthodes (F5, R-AUTH-04) : non codée. Une inscription avec une adresse existante affiche seulement « Connectez-vous avec votre méthode d'origine ». WikiApp n'appelle aucune liaison.
+- Conservation de la recherche à travers une redirection OAuth (`sessionStorage`) : inutile sans Google ; à faire avec lui. En e-mail, le dialogue ne quitte pas la page : saisie et résultats restent en place.
+
+**Procédure A1 / T-LINK proposée (à exécuter par Dot après accord de Pierre, branche DEV uniquement)**
+1. Sur la branche Neon DEV (jamais production), créer **un compte de test** e-mail/mot de passe avec une adresse de test fournie par Pierre (aucun compte réel ; l'envoi d'e-mail de vérification exige l'accord de Pierre).
+2. Avec un compte Google **de test** de la même adresse, tenter `signIn.social('google')` depuis `localhost` (le bouton reste désactivé dans l'UI : script ou réglage local temporaire, non commité).
+3. Observer : erreur `account_not_linked` (liaison implicite désactivée) ou session ouverte sur le même `user.id` (liaison implicite). Relever `neon_auth.account` pour l'utilisateur de test, sans publier de jeton ni d'e-mail.
+4. Supprimer les comptes de test. Consigner le résultat ici ; Pierre choisit (b) ou (c) si la liaison est implicite et non désactivable.
+
+**Dépendances avec la correction de N (lot 1, en cours dans une autre session)**
+- Fichiers communs modifiés : `api/index.py` (`post_search` : `signed_in` paramétré, ajout de l'insertion d'historique ; le 401 « tout jeton » du lot 1 devient « jeton invalide ») et `frontend/src/api.ts` (`countSearch` asynchrone pour joindre le jeton). `record()`, `event_receipts`, la normalisation et les règles Q3/Q6 ne sont pas modifiés. `main.tsx` : `submit` reçoit un terme facultatif (relance). Conflits possibles au rebasage si N touche ces fonctions : à vérifier par Dot.
+- `verify.mjs` et `compare.mjs` non modifiés.
+- **Réserve d'impact de la correction de N (non intégrée, à traiter seulement après GO de N)** : le lot 1 corrigé introduit un nouveau protocole (réception `pending` immédiate, puis réponse identique pour un même `event_id`) et une migration `002_pending_receipts`, en concurrence de numéro avec `002_accounts.sql` de ce lot. Lors de la mise à jour sur la base corrigée : renuméroter `002_accounts` (ex. `003_accounts`), et revoir `post_search` (historique écrit dans la même transaction que la réception, rejeu du même `event_id` sans doublon d'historique) ainsi que `test_db.py`. Rien de cela n'est anticipé ici.
+
+**Résultats (22/12/2026, session reprise après coupure)**
+
+| Contrôle | Résultat |
+|---|---|
+| `npm run build`, `tsc` (session reprise) | **Non exécuté** alors (permissions) ; voir ligne « après correctif » |
+| `pytest api/tests` | **Non exécuté** (même raison) ; `test_db.py` exige `TEST_DATABASE_URL`, absent |
+| `compare.mjs`, `verify.mjs` | **Non exécutés** |
+| Installations | `npm ci` réussi ; `@neon/auth@0.9.0` ajouté à `package.json` et au verrou (installation interrompue par la coupure, à rejouer par `npm ci`) ; venv Python avec `pyjwt[crypto]==2.15.1` |
+| Retour Dot (22/12) | `npm ci` OK ; `npm run build` KO : TS2339 `src/auth.ts(25,25)`, `getJWTToken` absent. Cause vérifiée dans le SDK installé : `createAuthClient()` renvoie seulement l'adaptateur Better Auth (`dist/neon-auth.js`) ; `getJWTToken` n'existe que sur `createInternalNeonAuth` (interne), et l'exemple `auth.getJWTToken?.()` du README renverrait `undefined`. Correctif : `auth.token()` (plugin `jwtClient` préconfiguré par le SDK, `GET /token`, JWT EdDSA vérifié par JWKS côté FastAPI), conforme au §2. Aucun changement serveur. |
+| `npm run build` + `tsc` après correctif | **OK** (avertissements Rollup sur des commentaires de `zod`, sans effet) ; aucun motif de secret dans `dist/` |
+| `pytest api/tests/test_api.py` (JWT hors ligne) | **Non exécuté** : Python refusé par les permissions de cette session |
+
+**Reste à tester (Codex / Dot)** : build et typecheck (notamment les types `requestPasswordReset` et `resetPassword` du client), pytest complet, `compare.mjs` (accueil déconnecté identique), `verify.mjs` (contrat `/api` sans jeton inchangé), `test_db.py` sur branche DEV, puis en DEV avec variables : T-JWT (claims et `iss` réels), inscription/connexion e-mail avec compte de test, réinitialisation (SMTP partagé DEV, accord requis), synchronisation entre deux navigateurs, 390/768/1440 px clair et sombre, clavier et focus du dialogue, `grep` de secrets dans `dist/`.
+
+**Réserves** : JWT valide jusqu'à 15 min après déconnexion (pas de révocation) ; message neutre pour une adresse inconnue (F4, hypothèse) ; relance depuis l'historique comptée comme recherche (Q3, hypothèse) ; `api/auth.py` pourrait être exposé comme fonction Vercel (H1, lot 4) ; si le jeton est indisponible côté client, la recherche part sans en-tête et compte en anonyme sans historique.

@@ -1,10 +1,14 @@
 """Contrat HTTP sans base : validation, refus et indisponibilité réelle de la base (503)."""
+import time
 import uuid
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 
+import api.auth
 from api.index import app, normalize_term, term_eligible
+from api.tests.tokens import OTHER_KEY, bearer, jwks, make_token
 
 client = TestClient(app)
 
@@ -61,6 +65,76 @@ def test_invalid_click_is_422(body):
 def test_token_on_search_is_401_without_anonymous_fallback():
     response = client.post('/api/searches', json=search(), headers={'Authorization': 'Bearer x'})
     assert response.status_code == 401
+
+
+# --- Lot 2 : sessions (JWKS de test Ed25519 générés, voir conftest.py ; aucun réseau, aucune base).
+
+PROTECTED = [('get', '/api/me'), ('get', '/api/history'), ('delete', '/api/history'), ('delete', '/api/history/1')]
+BAD_TOKENS = {
+    'expiré': make_token(exp=int(time.time()) - 10),
+    'mal signé': make_token(key=OTHER_KEY),
+    'iss erroné': make_token(iss='https://evil.invalid'),
+    'alg none': make_token(key=None, algorithm='none'),
+    'HS256': make_token(key='secret-partage-de-test-assez-long', algorithm='HS256'),
+    'sans sub': make_token(sub=None),
+    'sans exp': make_token(exp=None),
+    'sub vide': make_token(sub=''),
+    'illisible': 'abc.def.ghi',
+}
+
+
+@pytest.mark.parametrize('method, path', PROTECTED)
+def test_protected_routes_need_a_session(method, path):
+    assert client.request(method, path).status_code == 401
+
+
+@pytest.mark.parametrize('method, path', PROTECTED + [('post', '/api/searches')])
+@pytest.mark.parametrize('name', BAD_TOKENS)
+def test_invalid_token_is_401(method, path, name):
+    response = client.request(method, path, headers=bearer(BAD_TOKENS[name]), json=search() if method == 'post' else None)
+    assert response.status_code == 401
+    assert 'isAdmin' not in response.text
+
+
+@pytest.mark.parametrize('header', ['Basic dXNlcjpwYXNz', 'Bearer', make_token()])
+def test_non_bearer_scheme_is_401(header):
+    assert client.get('/api/me', headers={'Authorization': header}).status_code == 401
+
+
+@pytest.mark.parametrize('method, path', PROTECTED + [('post', '/api/searches')])
+def test_valid_token_passes_auth_then_needs_database(method, path):
+    # 503 : le jeton est accepté, puis la base est réellement absente (aucune base simulée).
+    response = client.request(method, path, headers=bearer(make_token()), json=search() if method == 'post' else None)
+    assert response.status_code == 503
+
+
+def test_issuer_origin_is_accepted():
+    assert client.get('/api/me', headers=bearer(make_token(iss='https://auth.test.invalid'))).status_code == 503
+
+
+def test_audience_checked_only_when_configured(monkeypatch):
+    monkeypatch.setenv('NEON_AUTH_AUDIENCE', 'wikiapp')
+    assert client.get('/api/me', headers=bearer(make_token())).status_code == 401
+    assert client.get('/api/me', headers=bearer(make_token(aud='autre'))).status_code == 401
+    assert client.get('/api/me', headers=bearer(make_token(aud='wikiapp'))).status_code == 503
+
+
+def test_auth_not_configured_is_401(monkeypatch):
+    monkeypatch.delenv('NEON_AUTH_JWKS_URL')
+    assert client.get('/api/me', headers=bearer(make_token())).status_code == 401
+
+
+def test_jwks_unreachable_is_503(monkeypatch):
+    def unreachable():
+        raise jwt.PyJWKClientConnectionError('injoignable')
+    broken = jwks(unreachable)
+    monkeypatch.setattr(api.auth, 'jwks_client', lambda url: broken)
+    assert client.get('/api/me', headers=bearer(make_token())).status_code == 503
+
+
+@pytest.mark.parametrize('path', ['/api/history/0', '/api/history/-1', '/api/history/abc', f'/api/history/{2**63}'])
+def test_invalid_history_id_is_422(path):
+    assert client.delete(path, headers=bearer(make_token())).status_code == 422
 
 
 def test_normalize_term():

@@ -105,6 +105,29 @@ dialog { width: min(420px, calc(100% - 32px)); padding: 24px; color: var(--ink);
 dialog p { color: var(--muted); margin: 12px 0 22px; line-height: 1.55; }
 dialog::backdrop { background: rgb(0 0 0 / 48%); }
 
+/* Lot 2 : dialogue de connexion et espace personnel (tokens de l'accueil uniquement). */
+.wide { width: 100%; }
+.auth > .sign-in { margin-top: 18px; }
+.sign-in:disabled { color: var(--muted); cursor: not-allowed; background: transparent; }
+.auth p.note, .auth p.form-error, .auth p.switch { margin: 6px 0 0; font-size: 13px; }
+.note:empty, .form-error:empty { display: none; }
+.form-error { color: var(--ink); font-weight: 620; }
+.fields { display: grid; gap: 12px; margin-top: 18px; }
+.fields label { display: grid; gap: 6px; font-size: 14px; font-weight: 620; }
+.fields input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--control); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 16px; }
+.fields .primary { margin-top: 4px; }
+.primary:disabled { opacity: .7; cursor: progress; }
+.link { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: .2em; text-align: left; overflow-wrap: anywhere; }
+.auth .switch { text-align: center; margin-bottom: 16px; }
+.auth form[method="dialog"] { margin-top: 10px; }
+.who { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.account { padding-top: 40px; }
+.account-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.account .form-error { margin-top: 10px; }
+.history li { justify-content: space-between; }
+.history h4 { font-size: 17px; font-weight: 620; }
+.history time { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+
 @media (max-width: 650px) {
   .shell { width: calc(100% - 36px); }
   .bar-inner { min-height: 60px; }

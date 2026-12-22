@@ -1,13 +1,69 @@
 openapi: 3.2.0
 info:
   title: WikiApp API
-  version: 0.1.0-lot1
+  version: 0.2.0-lot2-dev
   description: >
-    Routes réellement implémentées au lot 1 (api/index.py). Compteurs anonymes uniquement ;
-    aucune authentification (lot 2). Erreurs de validation au format FastAPI (422).
+    Routes réellement implémentées (api/index.py) : lot 1 (compteurs) et lot 2 en cours (session, historique).
+    Le Bearer est un JWT Neon Auth vérifié côté serveur (EdDSA, JWKS, exp, iss, sub) ; l'identité et le rôle
+    ne viennent jamais du corps ni d'un en-tête libre. Erreurs de validation au format FastAPI (422).
 servers:
   - url: /
+security: []
 paths:
+  /api/me:
+    get:
+      summary: Rôle du demandeur
+      security: [{ neonAuth: [] }]
+      responses:
+        '200':
+          description: Rôle lu dans admin_users
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [isAdmin]
+                properties:
+                  isAdmin: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/history:
+    get:
+      summary: 50 dernières recherches soumises du demandeur
+      security: [{ neonAuth: [] }]
+      responses:
+        '200':
+          description: Entrées du demandeur uniquement, plus récentes d'abord
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: '#/components/schemas/HistoryEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      summary: Effacer tout l'historique du demandeur
+      security: [{ neonAuth: [] }]
+      responses:
+        '204': { description: Historique du demandeur effacé }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/history/{id}:
+    delete:
+      summary: Effacer une entrée de l'historique du demandeur
+      security: [{ neonAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 9223372036854775807 }
+      responses:
+        '204': { description: Entrée effacée }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Entrée absente ou appartenant à un autre compte (non divulgué) }
+        '422': { description: Identifiant invalide }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/health:
     get:
       summary: État de l'API (sans accès base)
@@ -23,16 +79,13 @@ paths:
                   status: { type: string, const: ok }
   /api/searches:
     post:
-      summary: Compter une recherche soumise (anonyme)
+      summary: Compter une recherche soumise (anonyme ou connectée)
       description: >
         Envoyée après la réponse Wikipédia à une soumission (Entrée ou Rechercher), jamais à la frappe
         ni sur « Réessayer » (hypothèse DEV Q3). Un même event_id n'est compté qu'une fois.
-        Tout en-tête Authorization renvoie 401 au lot 1 (pas de bascule silencieuse en anonyme).
-      parameters:
-        - name: Authorization
-          in: header
-          required: false
-          schema: { type: string }
+        Sans Authorization : agrégat anonyme. Avec un jeton valide : agrégat connecté et entrée d'historique
+        dans la même transaction. Jeton invalide : 401 sans aucune écriture (pas de bascule en anonyme).
+      security: [{}, { neonAuth: [] }]
       requestBody:
         required: true
         content:
@@ -40,7 +93,7 @@ paths:
             schema: { $ref: '#/components/schemas/Search' }
       responses:
         '204': { description: Comptée, ou retransmission ignorée }
-        '401': { description: En-tête Authorization présent (non vérifiable au lot 1) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { description: Corps invalide }
         '503': { description: Base de données indisponible }
   /api/clicks:
@@ -56,7 +109,25 @@ paths:
         '422': { description: Corps invalide }
         '503': { description: Base de données indisponible }
 components:
+  securitySchemes:
+    neonAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT (Neon Auth, EdDSA, 15 min)
+  responses:
+    Unauthorized:
+      description: Jeton absent, expiré, mal signé, émetteur erroné ou algorithme non EdDSA
+    Unavailable:
+      description: Base de données ou JWKS indisponible
   schemas:
+    HistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [id, query, createdAt]
+      properties:
+        id: { type: integer }
+        query: { type: string, minLength: 1, maxLength: 300 }
+        createdAt: { type: string, format: date-time }
     Search:
       type: object
       additionalProperties: false

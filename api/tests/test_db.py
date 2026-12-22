@@ -13,10 +13,14 @@ from fastapi.testclient import TestClient
 
 from api.index import app
 from api.migrations.apply import apply
+from api.tests.tokens import bearer, make_token
 
 URL = os.environ.get('TEST_DATABASE_URL')
 pytestmark = pytest.mark.skipif(not URL, reason='TEST_DATABASE_URL absent : branche Neon DEV/test requise')
 TODAY = "(now() AT TIME ZONE 'UTC')::date"
+MIGRATIONS = ['001_init.sql', '002_accounts.sql']
+TABLES = ('event_receipts', 'search_daily', 'term_daily', 'click_daily', 'search_history', 'admin_users')
+A, B = bearer(make_token('user-a')), bearer(make_token('user-b'))
 
 
 @pytest.fixture(scope='module')
@@ -27,8 +31,8 @@ def db():
         try:
             scoped = URL + ('&' if '?' in URL else '?') + 'options=' + quote(f'-c search_path={schema}')
             with psycopg.connect(scoped, autocommit=True) as conn:
-                assert apply(conn) == ['001_init.sql']  # base neuve
-                assert apply(conn) == ['001_init.sql']  # base existante
+                assert apply(conn) == MIGRATIONS  # base neuve
+                assert apply(conn) == MIGRATIONS  # base existante
                 yield conn, scoped
         finally:
             admin.execute(f'DROP SCHEMA {schema} CASCADE')
@@ -38,7 +42,7 @@ def db():
 def api(db, monkeypatch):
     conn, scoped = db
     monkeypatch.setenv('DATABASE_URL', scoped)
-    for table in ('event_receipts', 'search_daily', 'term_daily', 'click_daily'):
+    for table in TABLES:
         conn.execute(f'TRUNCATE {table}')
     return TestClient(app), conn
 
@@ -85,3 +89,77 @@ def test_injection_is_stored_as_text(api):
     query = "x'); DROP TABLE term_daily; --"
     assert client.post('/api/searches', json={'event_id': str(uuid.uuid4()), 'query': query, 'results': 0}).status_code == 204
     assert rows(conn, 'SELECT term FROM term_daily') == [(query.lower(),)]
+
+
+# --- Lot 2 : historique privé et rôle lu en base.
+
+def submit(client, query, headers, results=3):
+    body = {'event_id': str(uuid.uuid4()), 'query': query, 'results': results}
+    assert client.post('/api/searches', json=body, headers=headers).status_code == 204
+    return body
+
+
+def test_signed_in_search_writes_history_once(api):
+    client, conn = api
+    body = submit(client, '  Mercure ', A)
+    assert client.post('/api/searches', json=body, headers=A).status_code == 204  # retransmission
+    assert rows(conn, 'SELECT user_id, query FROM search_history') == [('user-a', 'Mercure')]
+    assert rows(conn, 'SELECT signed_in, searches FROM search_daily') == [(True, 1)]
+
+
+def test_anonymous_and_invalid_token_write_no_history(api):
+    client, conn = api
+    submit(client, 'Mercure', {})
+    body = {'event_id': str(uuid.uuid4()), 'query': 'Vénus', 'results': 1}
+    assert client.post('/api/searches', json=body, headers=bearer('x.y.z')).status_code == 401
+    assert rows(conn, 'SELECT count(*) FROM search_history') == [(0,)]
+    assert rows(conn, 'SELECT signed_in, searches FROM search_daily') == [(False, 1)]  # rien pour le 401
+
+
+def test_history_is_private_and_body_identity_ignored(api):
+    client, conn = api
+    submit(client, 'Mercure', A)
+    submit(client, 'Vénus', B)
+    body = {'event_id': str(uuid.uuid4()), 'query': 'Mars', 'results': 1, 'user_id': 'user-b'}
+    assert client.post('/api/searches', json=body, headers=A).status_code == 422
+    assert [e['query'] for e in client.get('/api/history', headers=A).json()] == ['Mercure']
+    assert [e['query'] for e in client.get('/api/history', headers=B).json()] == ['Vénus']
+
+
+def test_cannot_delete_another_account_entry(api):
+    client, conn = api
+    submit(client, 'Vénus', B)
+    b_id = client.get('/api/history', headers=B).json()[0]['id']
+    assert client.delete(f'/api/history/{b_id}', headers=A).status_code == 404
+    assert client.delete('/api/history', headers=A).status_code == 204
+    assert rows(conn, 'SELECT user_id, query FROM search_history') == [('user-b', 'Vénus')]
+    assert client.delete(f'/api/history/{b_id}', headers=B).status_code == 204
+    assert client.delete(f'/api/history/{b_id}', headers=B).status_code == 404
+
+
+def test_history_order_limit_and_clear(api):
+    client, conn = api
+    for i in range(52):
+        submit(client, f'terme {i}', A)
+    entries = client.get('/api/history', headers=A).json()
+    assert len(entries) == 50 and entries[0]['query'] == 'terme 51'
+    assert client.delete('/api/history', headers=A).status_code == 204
+    assert client.get('/api/history', headers=A).json() == []
+
+
+def test_role_comes_from_database_only(api):
+    client, conn = api
+    spoofed = A | {'X-Is-Admin': 'true', 'X-User-Id': 'admin'}
+    assert client.get('/api/me', headers=spoofed).json() == {'isAdmin': False}
+    conn.execute("INSERT INTO admin_users (user_id) VALUES ('user-a')")
+    assert client.get('/api/me', headers=A).json() == {'isAdmin': True}
+    assert client.get('/api/me', headers=B).json() == {'isAdmin': False}
+
+
+def test_history_injection_is_stored_as_text(api):
+    client, conn = api
+    query = "x'); DELETE FROM search_history; --"
+    submit(client, query, A)
+    submit(client, 'Mercure', B)
+    assert [e['query'] for e in client.get('/api/history', headers=A).json()] == [query]
+    assert rows(conn, 'SELECT count(*) FROM search_history') == [(2,)]
