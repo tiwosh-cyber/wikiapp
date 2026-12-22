@@ -22,7 +22,7 @@ Statut : **plan validé ; lot 1 autorisé par Pierre le 22/12/2026 à 08h20 (Par
 3. Liens de START_HERE. → **Fait**.
 4. APP_FLOW. → **Fait** : Dot a comparé APP_FLOW.md à la fiche Notion, les sept parcours sont conformes.
 5. Le dialogue actuel affiche « La connexion n'est pas encore disponible dans cet aperçu ». C'est prévu, il sera remplacé au lot 2.
-6. `docs/DESIGN.md` décrivait l'accueil v0.1. → **Partiel** : description déplacée dans `UXUI_DESIGN_SYSTEM.md` sans changer le design. Import du modèle universel **non fait** : dossier BOITES-A-OUTILS non lisible par Claude Code le 22/12/2026 (accès refusé), Dot doit le copier. Ne bloque pas le lot 1 (aucun nouvel écran).
+6. **Fait** : description de l’accueil conservée dans UXUI_DESIGN_SYSTEM.md ; Dot a importé le modèle universel DESIGN.md de la boîte à outils locale, sans changement du design.
 
 ## 2. Vérifications documentaires officielles (22/12/2026)
 
@@ -81,8 +81,8 @@ WikiApp/
 
 - **P0** : fait le 22/12/2026 par Claude Code sur autorisation de Pierre (commit local de passation sur `feature/wikiapp-lot1`, sans push). Reste : import du modèle `DESIGN.md` (§1, point 6).
 - **P1** : environnements DEV et variables, avec saisie locale confidentielle (fiche wizard) et rien dans le dépôt.
-  - État constaté par Dot le 22/12/2026 : projet Neon `Wikiapp` existant, région EU, **seule la branche de production** ; aucun `DATABASE_URL` local. Aucune branche DEV ni base de test n'est donc disponible pour le lot 1.
-  - Projet Neon DEV (région AWS), Managed Auth activé, Google en identifiants partagés DEV, branche enfant pour les tests.
+  - DEV : Dot a créé la branche isolée dev-lot1 du projet Wikiapp EU. Rôle de test dédié à cette branche, URL locale ignorée par Git. Production intacte.
+  - Managed Auth et Google prévus au lot 2, sous réserve de A1.
   - Projet Vercel en Preview seulement, sans production.
   - Variables : `DATABASE_URL` (poolée, serveur uniquement), `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `VITE_NEON_AUTH_URL`.
 - **P2** : deux comptes de test (ordinaire A et B) et l'e-mail du premier admin.
@@ -229,7 +229,7 @@ SHA, commandes et sorties (build, pytest, verify), captures 1440, 768 et 390 px 
 - +1 `search_daily` / `term_daily`, retransmission sans doublon, `zero_results`, clic suggestion sans `search_daily`, migration rejouée sur base neuve et existante : **codé et testé dans `test_db.py`, NON EXÉCUTÉ** faute de base DEV.
 
 **Limites et dépendance DEV**
-- Aucune base n'existe hors production : une **branche Neon DEV/test** (enfant de `Wikiapp`, région EU) doit être créée sur autorisation de Pierre, puis `TEST_DATABASE_URL` (URL directe) saisi localement pour exécuter `test_db.py`. Claude n'a rien provisionné.
+- Branche Neon DEV dev-lot1 disponible, rôle wikiapp_dev_test dédié. Tests SQL à exécuter par Codex ; aucune preuve avant leur résultat.
 - Non vérifié : parcours navigateur → proxy Vite → FastAPI réel (appels HTTP depuis le shell refusés dans la session de Claude) ; montage Vercel (H1, lot 4) — Vercel peut exposer chaque `.py` de `api/` comme fonction, à vérifier en Preview.
 - Limitation de débit non codée : à traiter au lot 4 (pare-feu Vercel), sans IP persistante.
-- Modèle universel `DESIGN.md` non importé (§1, point 6).
+- Modèle universel DESIGN.md importé à l’identique par Dot.

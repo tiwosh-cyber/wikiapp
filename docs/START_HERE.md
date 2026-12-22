@@ -6,7 +6,7 @@
 
 **Référence visuelle et version**
 - Accueil v0.1 : [design-preview/](../design-preview/) (commit `7840ffd` + retouches sémantiques, rendu identique). Preuves : [captures](../design-preview/evidence/) 1440 et 390 px, clair et sombre, du 22/12/2026.
-- Décisions visuelles et document historique de l'accueil : [UXUI_DESIGN_SYSTEM.md](UXUI_DESIGN_SYSTEM.md). Règles universelles : [DESIGN.md](DESIGN.md) (modèle à importer, voir ci-dessous). Entretien : [FRONTEND.md](FRONTEND.md).
+- Décisions visuelles et document historique de l'accueil : [UXUI_DESIGN_SYSTEM.md](UXUI_DESIGN_SYSTEM.md). Règles universelles : [DESIGN.md](DESIGN.md) (modèle universel importé). Entretien : [FRONTEND.md](FRONTEND.md).
 - **Validation visuelle de Pierre** : le 22/12/2026 à 03h22 (Paris), puis reprise après retouches validée à 07h36. Source : [fiche Notion](https://app.notion.com/p/43d282ff070c80aa886ee0939816530c) et les quatre captures de `design-preview/evidence/`.
 - À conserver : composants, tokens et comportements de l'accueil (recherche, suggestions, résultats, cartes, thème, dialogue natif). État simulé : la connexion (dialogue d'information) jusqu'au lot 2.
 
@@ -14,9 +14,9 @@
 
 **État au 22/12/2026, 08h20 (Paris)**
 - Pierre autorise le **lot 1 seulement**, en local (« Corriger et lancer le lot 1 »). L'arbitrage A1 bloque le lot 2. Aucun push, merge, déploiement, production ni VPS.
-- Neon : Dot a vérifié le projet existant `Wikiapp` (région EU) ; seule la branche de production existe ; aucun `DATABASE_URL` local. Ne jamais toucher la production ni provisionner de service sans accord.
+- Neon : Wikiapp (région EU), branche DEV dev-lot1 créée et isolée. Rôle de test dédié. Aucune intervention sur production.
 - Q3, Q6 et Q8 (règles de comptage) : appliquées au lot 1 comme **hypothèses DEV réversibles**, en attente de décision de Pierre ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) §4).
-- Reste ouvert : import du modèle universel `DESIGN.md` (dossier BOITES-A-OUTILS non lisible par Claude Code le 22/12/2026) : Dot. Arbitrage A1 et Q1, Q2, Q4, Q5, Q7 : Pierre.
+- Modèle DESIGN universel importé ; passation documentaire complétée par Dot. Arbitrage A1 et Q1, Q2, Q4, Q5, Q7 : Pierre.
 
 ## Périmètre validé
 
