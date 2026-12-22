@@ -8,8 +8,8 @@ type State = { kind: 'loading' | 'error' } | { kind: 'ready'; items: HistoryItem
 const when = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** E3 — espace personnel. Les données viennent uniquement de l'API, qui filtre par l'identité du JWT vérifié. */
-export function Account({ user, onRelaunch, onSignIn, onSignOut }: {
-  user: User | null | undefined; onRelaunch: (query: string) => void; onSignIn: () => void; onSignOut: () => void
+export function Account({ user, onRelaunch, onSignIn, onRetry, onSignOut }: {
+  user: User | null | undefined | false; onRelaunch: (query: string) => void; onSignIn: () => void; onRetry: () => void; onSignOut: () => void
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [failure, setFailure] = useState('')
@@ -45,7 +45,10 @@ export function Account({ user, onRelaunch, onSignIn, onSignOut }: {
     <header className="section-head"><h2 id="account-title" ref={heading} tabIndex={-1}>Mon espace</h2></header>
     {user === undefined
       ? <p role="status" className="result-status"><span className="spinner" aria-hidden="true" /> Vérification de la session…</p>
-      : <>
+      : user === false ? <>
+        <p role="status" className="result-status">Session momentanément indisponible. Votre historique reste masqué ; la recherche Wikipédia fonctionne toujours.</p>
+        <button type="button" className="primary retry" onClick={onRetry}>Vérifier à nouveau</button>
+      </> : <>
         <p className="result-status">Connectez-vous pour retrouver votre historique de recherche.</p>
         <button type="button" className="primary retry" onClick={onSignIn}>Connexion</button>
       </>}

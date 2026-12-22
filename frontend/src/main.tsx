@@ -23,6 +23,8 @@ function Icon({ name }: { name: keyof typeof paths }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>
 }
 
+type Session = User | null | undefined | false
+
 type Results =
   | { kind: 'home' }
   | { kind: 'loading' | 'error'; query: string }
@@ -82,9 +84,11 @@ function App() {
   const focusResults = useRef(false)
   // Trois vues sans routeur (plan §3) ; /admin arrive au lot 3.
   const [path, setPath] = useState(() => location.pathname)
-  // undefined : session en cours de lecture (chargement, retour d'onglet) ; null : anonyme confirmé.
-  const [user, setUser] = useState<User | null | undefined>(auth ? undefined : null)
-  const session = useRef<Promise<User | null>>(Promise.resolve(null))
+  // undefined : session en cours de lecture (chargement, retour d'onglet) ; false : lecture en échec (état
+  // inconnu, données privées masquées) ; null : anonyme confirmé par une réponse saine ; User : connecté.
+  const [user, setUser] = useState<Session>(auth ? undefined : null)
+  const reading = useRef(0) // numéro de la lecture courante : une lecture remplacée n'applique rien
+  const waiting = useRef<((next: Session) => void)[]>([]) // comptages en attente de l'issue de la lecture courante
   const known = useRef(user) // même valeur que `user`, à jour sans attendre le rendu (soumission immédiate)
   const [resetToken] = useState(() => new URLSearchParams(location.search).get('token'))
 
@@ -101,33 +105,28 @@ function App() {
     setPath(to)
   }
 
-  // Compte confirmé (connexion, session lue) ou anonyme : jeton du compte précédent oublié, puis préchargé.
-  function signedIn(next: User | null) {
-    session.current = Promise.resolve(next)
-    forgetToken(next?.id ?? null)
+  // Issue de session (compte, anonyme confirmé, ou échec `false`) : remplace toute lecture en cours et
+  // libère aussitôt les comptages en attente, sans attendre une lecture remplacée.
+  function settle(next: Exclude<Session, undefined>) {
+    reading.current++
+    forgetToken(next ? next.id : null)
     setUser(known.current = next)
     if (next) void authToken()
+    const queued = waiting.current
+    waiting.current = []
+    queued.forEach(resolve => resolve(next))
   }
+  const signedIn = (next: User | null) => settle(next)
 
-  // Lecture de session (chargement, ou retour d'onglet : compte peut-être changé ailleurs). Compte, historique
-  // et jeton masqués tout de suite ; l'issue n'est appliquée que si rien de plus récent ne l'a remplacée.
+  // Lecture de session (chargement, retour d'onglet, « Vérifier à nouveau »). Compte, historique et jeton
+  // masqués tout de suite ; l'issue n'est appliquée que si aucune lecture ou connexion plus récente ne l'a remplacée.
   function revalidate() {
     forgetToken()
     setUser(known.current = undefined)
-    const read: Promise<User | null> = currentUser().then(next => {
-      if (session.current === read) signedIn(next)
-      return next
-    })
-    session.current = read
-  }
-
-  // Issue de la dernière lecture de session, même si une relecture démarre pendant l'attente.
-  async function settledUser() {
-    for (;;) {
-      const read = session.current
-      const next = await read
-      if (read === session.current) return next
-    }
+    const read = ++reading.current
+    currentUser().then(
+      next => { if (reading.current === read) settle(next) },
+      () => { if (reading.current === read) settle(false) })
   }
 
   useEffect(() => {
@@ -145,12 +144,17 @@ function App() {
     navigate('/')
   }
 
-  // Session en cours de lecture : ni envoi anonyme par défaut ni abandon ; l'événement attend l'issue
-  // (compte → avec son jeton, anonyme confirmé → anonyme). La recherche Wikipédia, elle, n'attend pas.
+  // Session en cours de lecture : ni envoi anonyme par défaut ni abandon ; l'événement attend l'issue de la
+  // lecture courante (compte → avec son jeton, anonyme confirmé → anonyme). Lecture en échec (avant ou après
+  // la soumission) : compte inconnu, l'événement n'est pas compté plutôt que mal attribué (limite documentée).
+  // La recherche Wikipédia, elle, n'attend jamais.
   function count(term: string) {
-    if (known.current !== undefined) return countSearch(term, known.current !== null)
-    const queued = settledUser().then(next => countSearch(term, next !== null))
-    return (results: number | null) => void queued.then(finish => finish(results))
+    const now = known.current
+    if (now === false) return undefined
+    if (now !== undefined) return countSearch(term, now !== null)
+    const queued = new Promise<Session>(resolve => waiting.current.push(resolve))
+      .then(next => next === false ? undefined : countSearch(term, next !== null))
+    return (results: number | null) => void queued.then(finish => finish?.(results))
   }
 
   useEffect(() => {
@@ -291,14 +295,16 @@ function App() {
               event.preventDefault()
               navigate('/compte')
             }}><Icon name="person" />Mon espace</a>
-            : <button type="button" className="sign-in" onClick={() => dialog.current?.showModal()}><Icon name="person" />Connexion</button>}
+            : user === false
+              ? <button type="button" className="sign-in" onClick={revalidate}><Icon name="person" />Session indisponible · Vérifier</button>
+              : <button type="button" className="sign-in" onClick={() => dialog.current?.showModal()}><Icon name="person" />Connexion</button>}
         </div>
       </div>
     </header>
 
     {path === '/compte' ? <main>
       {/* Remonté à chaque changement d'identité : état et réponses en vol du compte précédent abandonnés. */}
-      <Account key={user?.id ?? String(user)} user={user} onSignIn={() => dialog.current?.showModal()} onSignOut={() => void signOut()} onRelaunch={term => {
+      <Account key={user ? user.id : String(user)} user={user} onSignIn={() => dialog.current?.showModal()} onRetry={revalidate} onSignOut={() => void signOut()} onRelaunch={term => {
         // Hypothèse DEV Q3 : relancer depuis l'historique est une nouvelle recherche soumise (comptée et ajoutée).
         navigate('/')
         setQuery(term)

@@ -12,6 +12,8 @@ const subjectOf = header => Object.keys(tokens).find(s => header === `Bearer ${t
 const histories = { A: 'Astronomie', B: 'Géologie' }
 const mock = `export const createAuthClient = () => ({
   getSession: async () => { const s = localStorage.getItem('qa-subject'); if (window.qaGate) await window.qaGate
+    if (window.qaSessionError === 'throw') throw new Error('QA session down')
+    if (window.qaSessionError) return { data: null, error: { status: 503 } }
     return { data: s ? { user: { id: 'qa-' + s, email: s.toLowerCase() + '@example.test' } } : null } },
   token: async () => { const s = localStorage.getItem('qa-subject'); return { data: s ? { token: window.qaTokens[s] } : null } },
   signOut: async () => { localStorage.removeItem('qa-subject'); return {} },
@@ -124,7 +126,67 @@ try {
   assert.deepEqual(posts.map(e => [e.subject, e.results]), [[null, 'pending'], [null, 1]])
   console.log('4. Soumission pendant la relecture (anonyme confirmé) : deux phases anonymes après l’issue')
 
-  console.log('session.test : OK (4 scénarios)')
+  // 5-6. RQ-01 : B toujours connecté, lecture de session en échec (exception, puis 503) : jamais anonyme.
+  const header = p.locator('header')
+  const waitPosts = async n => { for (let i = 0; i < 20 && posts.length < n; i++) await p.waitForTimeout(100) }
+  for (const mode of ['throw', '503']) {
+    await setUser('B')
+    await p.goto(base)
+    await header.getByRole('link', { name: 'Mon espace' }).waitFor()
+    await gate()
+    await tabReturn()
+    posts.length = 0
+    await field.fill(`Panne ${mode}`)
+    await field.press('Enter')
+    await p.getByRole('link', { name: new RegExp(`Panne ${mode}.*nouvel onglet`) }).waitFor()
+    await p.evaluate(m => { window.qaSessionError = m }, mode)
+    await release()
+    await header.getByRole('button', { name: /Session indisponible/ }).waitFor()
+    assert.equal(await header.getByRole('button', { name: 'Connexion', exact: true }).count(), 0, 'pas de repli anonyme')
+    await field.fill(`Pendant la panne ${mode}`)
+    await field.press('Enter')
+    await p.getByRole('link', { name: new RegExp(`Pendant la panne ${mode}.*nouvel onglet`) }).waitFor() // recherche publique intacte
+    await p.waitForTimeout(500)
+    assert.deepEqual(posts, [], 'aucun POST (ni anonyme, ni attribué) tant que le compte est inconnu')
+    await p.evaluate(() => { history.pushState(null, '', '/compte'); dispatchEvent(new PopStateEvent('popstate')) })
+    await main.getByText('Session momentanément indisponible.', { exact: false }).waitFor()
+    assert.equal(await main.getByText('b@example.test').count(), 0, 'identité masquée')
+    assert.equal(await relaunch('').count(), 0, 'historique masqué')
+    await p.evaluate(() => { window.qaSessionError = null })
+    await main.getByRole('button', { name: 'Vérifier à nouveau' }).click()
+    await relaunch('Géologie').waitFor()
+    await p.waitForTimeout(300)
+    assert.deepEqual(posts, [], 'les recherches de la panne ne sont pas attribuées après coup')
+    console.log(`${mode === 'throw' ? 5 : 6}. Lecture en échec (${mode}) : état indisponible, données privées masquées, aucun POST, B retrouvé par nouvelle vérification`)
+  }
+
+  // 7. RQ-02 : la lecture A ne résout jamais, B est confirmé ensuite : la file part aussitôt sous B.
+  await p.goto(base)
+  await header.getByRole('link', { name: 'Mon espace' }).waitFor()
+  await setUser('A')
+  await gate()
+  await tabReturn() // lecture A retenue
+  posts.length = 0
+  await field.fill('File remplacée')
+  await field.press('Enter')
+  await p.getByRole('link', { name: /File remplacée.*nouvel onglet/ }).waitFor()
+  assert.deepEqual(posts, [])
+  await setUser('B')
+  await p.evaluate(() => { window.qaGate = null }) // la lecture B, elle, répond aussitôt
+  await tabReturn()
+  await header.getByRole('link', { name: 'Mon espace' }).waitFor()
+  await waitPosts(2)
+  assert.deepEqual(posts.map(e => [e.subject, e.results]), [['B', 'pending'], ['B', 1]], 'envoi sous B sans attendre la lecture A')
+  assert.equal(new Set(posts.map(e => e.event_id)).size, 1)
+  await p.evaluate(() => window.qaRelease()) // la lecture A obsolète arrive enfin : ignorée
+  await p.waitForTimeout(500)
+  assert.equal(posts.length, 2, 'aucun envoi supplémentaire')
+  await p.evaluate(() => { history.pushState(null, '', '/compte'); dispatchEvent(new PopStateEvent('popstate')) })
+  await relaunch('Géologie').waitFor()
+  assert.equal(await relaunch('Astronomie').count(), 0, 'la lecture A obsolète ne remplace pas B')
+  console.log('7. Lecture A jamais résolue puis B confirmé : deux phases sous B aussitôt, A tardive ignorée')
+
+  console.log('session.test : OK (7 scénarios)')
 } finally {
   await browser.close()
   await vite.close()

@@ -10,13 +10,12 @@ export const GOOGLE_ENABLED = false
 
 export type User = { id: string; email: string; name?: string | null }
 
+/** null seulement sur une réponse saine sans compte (anonyme confirmé). Exception réseau ou réponse
+ *  d'erreur (503…) : levée, jamais assimilée à « anonyme » (le compte peut être toujours connecté). */
 export async function currentUser(): Promise<User | null> {
-  try {
-    const { data } = await auth!.getSession()
-    return data?.user ? { id: data.user.id, email: data.user.email, name: data.user.name } : null
-  } catch {
-    return null
-  }
+  const { data, error } = await auth!.getSession()
+  if (error) throw error
+  return data?.user ? { id: data.user.id, email: data.user.email, name: data.user.name } : null
 }
 
 // JWT court gardé en mémoire seulement (ni localStorage ni cookie WikiApp), pour que la recherche connectée
