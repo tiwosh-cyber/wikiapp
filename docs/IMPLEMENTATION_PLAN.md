@@ -205,4 +205,31 @@ SHA, commandes et sorties (build, pytest, verify), captures 1440, 768 et 390 px 
 
 ## 11. Suivi du lot 1
 
-En cours (Claude Code, branche locale `feature/wikiapp-lot1`). Résultats consignés à la fin du lot.
+**Statut : implémenté en local, smoke Claude partiel, à contrôler par Codex.** Ticket : [#1](https://github.com/tiwosh-cyber/wikiapp/issues/1). Branche locale `feature/wikiapp-lot1`, non poussée. Commit de passation `284d9aa` ; SHA du lot : voir le commit « feat(lot1) » qui suit.
+
+**Livré**
+- `frontend/` : copie de l'aperçu + `src/api.ts` (envoi `fetch` `keepalive`, sans erreur visible) + `vite.config.ts` (proxy `/api` local). Envoi après la réponse à une soumission ; clics résultat, suggestion, carte du jour. `design-preview/` inchangé.
+- `api/index.py` (FastAPI) : `GET /api/health`, `POST /api/searches`, `POST /api/clicks` ; `api/migrations/001_init.sql` (tables du lot 1 seulement) et `apply.py` (refus sans `--dev-branch`).
+- `docs/openapi.yaml` (3.2.0), `docs/DATA.md`, `docs/TESTING.md`, `GLOSSARY.md` ; `.env.example`, `vercel.json`, `.vercelignore`, `requirements.txt`, `requirements-dev.txt`.
+
+**Écarts mineurs au plan (sans effet produit)** : colonne `failed` dans `search_daily` (proposition Q6) ; table `event_receipts` pour l'idempotence ; `fetch keepalive` plutôt que `sendBeacon` (même effet, interceptable en test) ; `search_history` et `admin_users` reportées à la migration du lot 2 ; tout jeton sur `POST /api/searches` → 401 au lot 1.
+
+**Résultats (22/12/2026, poste de Pierre)**
+
+| Contrôle | Résultat |
+|---|---|
+| `npm run build` (frontend) | Réussi (tsc + Vite) |
+| `pytest api/tests` | 35 réussis, **5 ignorés** (`test_db.py` : pas de `TEST_DATABASE_URL`) |
+| `compare.mjs` | 8 paires identiques pixel par pixel (frontend vs design-preview) |
+| `verify.mjs` | Réussi : 4 configurations, contrat `/api`, API 503 et coupée, éphéméride indisponible |
+
+**Critères du lot**
+- Captures identiques : **prouvé** (compare.mjs).
+- Frappe seule sans écriture ; API indisponible sans erreur visible : **prouvé côté frontend** (verify.mjs).
+- +1 `search_daily` / `term_daily`, retransmission sans doublon, `zero_results`, clic suggestion sans `search_daily`, migration rejouée sur base neuve et existante : **codé et testé dans `test_db.py`, NON EXÉCUTÉ** faute de base DEV.
+
+**Limites et dépendance DEV**
+- Aucune base n'existe hors production : une **branche Neon DEV/test** (enfant de `Wikiapp`, région EU) doit être créée sur autorisation de Pierre, puis `TEST_DATABASE_URL` (URL directe) saisi localement pour exécuter `test_db.py`. Claude n'a rien provisionné.
+- Non vérifié : parcours navigateur → proxy Vite → FastAPI réel (appels HTTP depuis le shell refusés dans la session de Claude) ; montage Vercel (H1, lot 4) — Vercel peut exposer chaque `.py` de `api/` comme fonction, à vérifier en Preview.
+- Limitation de débit non codée : à traiter au lot 4 (pare-feu Vercel), sans IP persistante.
+- Modèle universel `DESIGN.md` non importé (§1, point 6).

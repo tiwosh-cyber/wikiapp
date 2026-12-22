@@ -13,12 +13,12 @@ Passation du 22/12/2026. Ce document récapitule les choix approuvés et les ré
 
 ## Composants et flux
 
-- **Existant** : SPA de l'aperçu (`main.tsx`, adaptateur `wikipedia.ts`, `style.css`, test `verify.mjs`). Connexion simulée. Aucun serveur.
+- **Existant** : `design-preview/` (référence historique) ; `frontend/` (copie à rendu identique + `api.ts` pour les compteurs) ; `api/index.py` (FastAPI, compteurs anonymes). Connexion simulée. Rien n'est déployé.
 - **Prévu** : SPA → Wikipédia (recherche, suggestions, éphéméride) ; SPA → Neon Auth (session, JWT) ; SPA → FastAPI (comptage, historique, statistiques) avec le JWT en Bearer ; FastAPI → PostgreSQL Neon (connexion TLS poolée).
 
 ## Contrats, autorisations et données
 
-- Aucune route implémentée : pas d'`openapi.yaml` tant que les routes ne sont pas codées. Routes proposées : plan §3.
+- Routes implémentées au lot 1 (local) : [openapi.yaml](openapi.yaml) (`/api/health`, `/api/searches`, `/api/clicks`). Données : [DATA.md](DATA.md). Autres routes proposées : plan §3.
 - Autorisations attendues : 401 sans session, 403 pour un compte non administrateur, refus inter-comptes sur l'historique, suppression limitée au propriétaire.
 - JWT vérifié via JWKS (signature, émetteur, expiration, `sub`, audience si présente). Le rôle ne vient pas du jeton.
 

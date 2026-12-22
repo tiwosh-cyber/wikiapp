@@ -22,6 +22,8 @@ Termes métier issus des décisions de Pierre du 21 et 22/12/2026 ([START_HERE.m
 | Statut de connexion | Ventilation des statistiques : connecté ou déconnecté. | — | — |
 | Clic vers Wikipédia | Ouverture d'un article depuis WikiApp, comptée par source : résultat, suggestion ou carte du jour. | — | clic sortant (accepté) |
 | Recherche sans résultat | Recherche soumise dont la réponse ne contient aucun article. *Traitement des échecs Wikipédia non confirmé (Q6).* | — | recherche en erreur |
+| Recherche en échec | Recherche soumise dont l'appel à Wikipédia a échoué. Comptée comme recherche, distincte d'une recherche sans résultat (hypothèse DEV Q6, voir [DATA.md](DATA.md)). | Wikipédia répond 503. / Réponse vide. | — |
+| Événement | Envoi d'une recherche soumise ou d'un clic à l'API, avec un identifiant aléatoire qui empêche de le compter deux fois. Sans lien avec une personne. | — | identifiant visiteur |
 | Tableau de bord administrateur | Écran des statistiques globales et des deux Top 10, sans historique individuel. | — | back-office |
 | Top 10 des mots-clés | Classement des termes les plus recherchés, hors termes sensibles et rares. | — | — |
 | Top 10 des articles cliqués | Classement des articles les plus ouverts depuis WikiApp, toutes sources confondues. *Agrégation par source non confirmée.* | — | — |

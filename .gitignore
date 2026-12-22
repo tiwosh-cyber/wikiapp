@@ -8,3 +8,6 @@ dist/
 *.pem
 *.key
 .vercel/
+.venv/
+__pycache__/
+.pytest_cache/

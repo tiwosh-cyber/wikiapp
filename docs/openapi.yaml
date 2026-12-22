@@ -1,0 +1,79 @@
+openapi: 3.2.0
+info:
+  title: WikiApp API
+  version: 0.1.0-lot1
+  description: >
+    Routes réellement implémentées au lot 1 (api/index.py). Compteurs anonymes uniquement ;
+    aucune authentification (lot 2). Erreurs de validation au format FastAPI (422).
+servers:
+  - url: /
+paths:
+  /api/health:
+    get:
+      summary: État de l'API (sans accès base)
+      responses:
+        '200':
+          description: API disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: ok }
+  /api/searches:
+    post:
+      summary: Compter une recherche soumise (anonyme)
+      description: >
+        Envoyée après la réponse Wikipédia à une soumission (Entrée ou Rechercher), jamais à la frappe
+        ni sur « Réessayer » (hypothèse DEV Q3). Un même event_id n'est compté qu'une fois.
+        Tout en-tête Authorization renvoie 401 au lot 1 (pas de bascule silencieuse en anonyme).
+      parameters:
+        - name: Authorization
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Search' }
+      responses:
+        '204': { description: Comptée, ou retransmission ignorée }
+        '401': { description: En-tête Authorization présent (non vérifiable au lot 1) }
+        '422': { description: Corps invalide }
+        '503': { description: Base de données indisponible }
+  /api/clicks:
+    post:
+      summary: Compter un clic vers Wikipédia (anonyme)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Click' }
+      responses:
+        '204': { description: Compté, ou retransmission ignorée }
+        '422': { description: Corps invalide }
+        '503': { description: Base de données indisponible }
+components:
+  schemas:
+    Search:
+      type: object
+      additionalProperties: false
+      required: [event_id, query, results]
+      properties:
+        event_id: { type: string, format: uuid, description: Aléatoire, un par événement }
+        query: { type: string, minLength: 1, maxLength: 300, description: Espaces de bord retirés avant contrôle }
+        results:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 10000
+          description: Nombre de résultats Wikipédia ; null si l'appel Wikipédia a échoué
+    Click:
+      type: object
+      additionalProperties: false
+      required: [event_id, title, source]
+      properties:
+        event_id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 300 }
+        source: { type: string, enum: [result, suggestion, on_this_day] }
