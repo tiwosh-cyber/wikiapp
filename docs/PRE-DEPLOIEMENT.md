@@ -12,13 +12,20 @@ Périmètre choisi : **démo privée**, comptes fictifs, aucune inscription publ
 |---|---|---|
 | D1 — README racine | `README.md` présent, commandes conformes à TESTING.md, aucun secret ni résultat inventé | Fait (docs), à relire par Codex |
 | D2 — `.env.example` | Noms de variables uniquement, toutes valeurs vides | Constaté conforme |
-| D3 — Comptes fictifs | Aucun compte réel ni e-mail réel ; aucune inscription publique (inscription désactivée ou fermée sur la cible) | **Ouvert**, à prouver sur la cible |
-| D4 — Preview Vercel protégée | Accès restreint (protection Vercel), jamais publique ; accord explicite de Pierre sur SHA, cible et action avant tout envoi | **Ouvert, non autorisé** |
-| D5 — Neon Auth de la cible | Branche DEV/démo isolée, `NEON_AUTH_AUDIENCE` renseignée (G4), domaine de la Preview en domaine de confiance (G7) | **Ouvert** |
+| D3 — Comptes fictifs | Aucun compte réel ni e-mail réel ; aucune inscription publique (inscription désactivée ou fermée sur la cible) | **Ouvert** : deux comptes `.test` et inscription désactivée déclarés par Dot, à prouver sur la cible |
+| D4 — Preview Vercel protégée | Accès restreint (protection Vercel), jamais publique ; accord explicite de Pierre sur SHA, cible et action avant tout envoi | **Ouvert, non autorisé** (projet vide protégé créé ; 1er déploiement = « production » Vercel, accord Pierre requis) |
+| D5 — Neon Auth de la cible | Branche DEV/démo isolée, `NEON_AUTH_AUDIENCE` renseignée (G4), domaine de la Preview en domaine de confiance (G7) | **Ouvert** (branche `demo-private` créée, sans tables applicatives ; deux comptes fictifs existent ; audience et domaine restent à renseigner) |
 | D6 — Technique sur la Preview | H1 montage (G8), en-têtes et CSP sans erreur (G9), grep de secrets sur `dist` (G12) | **Ouvert** |
 | D7 — Textes légaux | Bandeau « Document provisoire » conservé, aucun faux engagement ; démo privée présentée comme telle | Conforme au code actuel, à relire |
 
 Non requis pour la démo privée seulement : G1 définitif, G2, G3 définitifs, G5, G6 (aucun e-mail envoyé), G10 (pas de production), G11. Ils restent **bloquants pour la production**.
+
+### État des cibles démo privée (préparé par Dot, relayé le 22/12/2026, non revérifié ici)
+
+- **Vercel** : projet `wikiapp-demo` **vide**, protection SSO sur tous les accès (`ssoProtection` = `all` confirmé), `live` = false. Aucun déploiement.
+- **Neon** : branche `demo-private`, distincte de `dev-lot1` et de la production ; deux comptes `.test`, aucun compte réel ; inscription désactivée côté Neon Auth ; **zéro table applicative** (migrations 001→004 à appliquer après accord).
+- **Point bloquant** : Vercel documente que le **premier déploiement d'un projet est techniquement classé « production »**, même protégé. Ne pas le lancer. Il faut l'**accord explicite de Pierre** pour ce déploiement privé, ou une autre solution.
+- Aucune URL de connexion ni secret n'est consigné dans le dépôt.
 
 ### Production : **bloquée (NO GO)**
 

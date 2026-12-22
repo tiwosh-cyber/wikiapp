@@ -2,7 +2,7 @@
 
 Recherche publique Wikipédia en français, avec historique personnel synchronisé et tableau de bord administrateur. Projet portfolio, **démo privée** : comptes fictifs uniquement, aucune inscription publique, **aucune mise en production**.
 
-> Statut (22/12/2026) : lots 1 à 4 intégrés et acceptés **en DEV** sur `main`. Ouverture publique : NO GO (ticket #4 ouvert). Une Preview Vercel **protégée** est à venir, non autorisée à ce jour. Voir [Limites](#limites).
+> Statut (22/12/2026) : lots 1 à 4 intégrés et acceptés **en DEV** sur `main`. Ouverture publique : NO GO (ticket #4 ouvert). Un projet Vercel vide protégé et une branche Neon `demo-private` existent (rien déployé) ; tout déploiement, même privé, attend l'accord explicite de Pierre. Voir [Limites](#limites).
 
 ## Fonctionnalités testées
 
@@ -52,13 +52,14 @@ npm.cmd ci --prefix frontend
 
 ## Configuration
 
-Copier les **noms** de variables de [.env.example](.env.example) vers un fichier local ignoré par git (`.env*` est dans `.gitignore`) et renseigner les valeurs **uniquement en local**, jamais dans le dépôt :
+[.env.example](.env.example) liste les **noms** des variables, toutes vides. Les valeurs se renseignent **uniquement en local**, jamais dans le dépôt :
 
-- API : `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_AUDIENCE` (facultative en DEV local, obligatoire hors DEV).
-- Tests SQL : `TEST_DATABASE_URL` (URL directe d'une branche DEV/test).
-- Frontend : `VITE_NEON_AUTH_URL` dans `frontend/.env.local`.
+- **API** : elle lit `os.environ` ; la commande Uvicorn ci-dessous ne charge **aucun fichier `.env`**. Définir les variables dans le **même terminal PowerShell** que celui qui lance l'API, avant Uvicorn : `$env:NOM='…'` (durée de vie : ce terminal). Variables : `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_AUDIENCE`.
+- **Audience** : `VERCEL_ENV` absent = environnement `development`, où `NEON_AUTH_AUDIENCE` est facultative ; sur tout autre environnement (Preview, production), elle est **obligatoire**.
+- **Tests SQL** : `TEST_DATABASE_URL` (URL directe, non poolée, d'une branche DEV/test), à définir de la même façon.
+- **Frontend** : `VITE_NEON_AUTH_URL` dans `frontend/.env.local` (fichier ignoré par git ; Vite le lit).
 
-`.env.example` ne contient que des variables vides. Sans ces variables, l'application démarre : l'API répond 503 aux écritures, le dialogue de connexion indique « connexion indisponible » et la recherche publique reste utilisable.
+Sans ces variables, l'application démarre : l'API répond 503 aux écritures, le dialogue de connexion indique « connexion indisponible » et la recherche publique reste utilisable.
 
 Migrations (branche DEV uniquement ; refusées sans `--dev-branch`) : `uv run --no-project --python .venv python api/migrations/apply.py --dev-branch` avec `DATABASE_URL` défini (commande lue dans `apply.py`, non exécutée).
 
@@ -81,7 +82,8 @@ Ouvrir l'URL affichée par Vite (hôte `localhost`). Pour le compte administrate
 ## Tests
 
 ```powershell
-# API, hors ligne (sans base) ; test_db.py est ignoré sans TEST_DATABASE_URL
+# API : hors ligne si TEST_DATABASE_URL est absente (test_db.py ignoré) ;
+# si elle est définie (branche DEV/test, URL directe non poolée), test_db.py exécute le SQL réel
 uv run --no-project --python .venv python -m pytest api/tests -q -rs
 
 # Frontend
@@ -91,9 +93,9 @@ npm.cmd run test:session --prefix frontend   # Chrome local
 npm.cmd run test:admin --prefix frontend     # Chrome local
 ```
 
-`test:compare` et `test:browser` demandent le frontend (port 5174) et `design-preview` (port 5175) lancés ; voir [docs/TESTING.md](docs/TESTING.md) pour les commandes exactes et les périmètres.
+`test:compare` demande **les deux serveurs** lancés : frontend (port 5174) et `design-preview` (port 5175). Pour `test:browser`, suivre [docs/TESTING.md](docs/TESTING.md) (commandes exactes, prérequis et périmètres).
 
-**Derniers résultats connus** (relayés par Dot, 22/12/2026, non rejoués lors de la rédaction de ce README) : 136 tests API hors ligne réussis ; build TypeScript/Vite réussi ; contrôle Chrome local avec la CSP de `vercel.json`. Les tests SQL réels (`test_db.py`) dépendent d'une branche Neon DEV ; la QA indépendante Codex du lot 4 n'a pas eu lieu (voir plan §14).
+**Derniers résultats connus** (relayés par Dot, 22/12/2026, non rejoués lors de la rédaction de ce README) : 136 tests API hors ligne réussis ; build TypeScript/Vite réussi ; contrôle Chrome local avec la CSP de `vercel.json`. Les tests SQL réels (`test_db.py`) dépendent d'une branche Neon DEV ; la QA indépendante Codex du lot 4 a eu lieu le 22/12/2026 à 14h02 (via VS Code) sur `137cbe6` (code `908a7f3`). Résultats relayés via le ticket #4, non exécutés par Claude : 5 tests JWT ciblés ; six scénarios Chrome (clair/sombre, 390/768/1440) ; navigation et clavier, CSP locale sans violation ; recherche simulée ; grep du bundle : 0 motif (voir plan §14).
 
 ## Documentation
 
