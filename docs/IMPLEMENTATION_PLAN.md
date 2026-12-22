@@ -418,3 +418,13 @@ Contrôle ciblé relayé par Dot après intégration du lot 3 : 136 tests API ho
 ## Decision Pierre 22/12/2026 13h42
 
 V1 email/mot de passe uniquement. Google et association A1 reportes apres V1. Lot 4 accepte en DEV avec controle exceptionnel Dot (136 API offline, build, Chrome local avec CSP, recherche Wikipedia 12 resultats, navigation legale, clavier, responsive ; aucun motif de secret detecte). Codex indisponible avant QA. Code main 908a7f3 verifie. GO integration DEV ; NO GO ouverture publique. Ticket #4 ouvert pour mentions definitives, conservation/suppression, SMTP/reset, configuration cible et Preview Vercel. Aucun deploiement autorise. Cette decision remplace les anciennes demandes de QA/validation du lot 4.
+
+## 15. Ticket #4 — démo privée (documentaire, 22/12/2026)
+
+Branche `docs/wikiapp-demo-private` (base `main` 137cbe6). Pierre choisit une **démo privée** : comptes fictifs, aucune inscription publique, aucun déploiement production. **Aucun code applicatif modifié** ; aucun commit, push, migration, accès fournisseur ni secret.
+
+**Livré** : `README.md` racine (commandes recopiées de TESTING.md, `package.json`, `requirements*.txt`, `vite.config.ts`, `apply.py`) ; [PRE-DEPLOIEMENT.md](PRE-DEPLOIEMENT.md) distingue gates démo privée (D1–D7) et production (G1–G13, **bloquée**). `.env.example` : déjà noms seuls, valeurs vides, inchangé.
+
+**Contrôles Claude** : cohérence README / fichiers réels et liens relatifs ; `git diff --check`. **Non exécutés** : pytest, build, tests navigateur (les 136 tests restent ceux de la décision du 22/12 13h42, non rejoués).
+
+**Reste** : D3 à D6 (preuves sur Preview protégée, accord explicite de Pierre sur SHA, cible et action), puis décisions légales G1–G3 pour la production.

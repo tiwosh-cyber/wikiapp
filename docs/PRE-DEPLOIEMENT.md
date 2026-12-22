@@ -2,7 +2,29 @@
 
 État au 22/12/2026 : préparé par Claude en DEV, **rien n'est déployé ni validé**. Verdict attendu : GO / GO AVEC RÉSERVES / NO GO par Dot et Codex, puis accord de Pierre sur le SHA. Procédure : [DEPLOYMENT.md](DEPLOYMENT.md).
 
-## Gates bloquants (aucune ouverture publique tant qu'une case reste vide)
+## Décision Pierre : démo privée (ticket #4, branche `docs/wikiapp-demo-private`)
+
+Périmètre choisi : **démo privée**, comptes fictifs, aucune inscription publique, aucun déploiement production. Cette section ne lève aucun gate de production et ne valide aucune décision légale.
+
+### Gates démo privée (preview protégée, non autorisée à ce jour)
+
+| Gate | Condition | Statut |
+|---|---|---|
+| D1 — README racine | `README.md` présent, commandes conformes à TESTING.md, aucun secret ni résultat inventé | Fait (docs), à relire par Codex |
+| D2 — `.env.example` | Noms de variables uniquement, toutes valeurs vides | Constaté conforme |
+| D3 — Comptes fictifs | Aucun compte réel ni e-mail réel ; aucune inscription publique (inscription désactivée ou fermée sur la cible) | **Ouvert**, à prouver sur la cible |
+| D4 — Preview Vercel protégée | Accès restreint (protection Vercel), jamais publique ; accord explicite de Pierre sur SHA, cible et action avant tout envoi | **Ouvert, non autorisé** |
+| D5 — Neon Auth de la cible | Branche DEV/démo isolée, `NEON_AUTH_AUDIENCE` renseignée (G4), domaine de la Preview en domaine de confiance (G7) | **Ouvert** |
+| D6 — Technique sur la Preview | H1 montage (G8), en-têtes et CSP sans erreur (G9), grep de secrets sur `dist` (G12) | **Ouvert** |
+| D7 — Textes légaux | Bandeau « Document provisoire » conservé, aucun faux engagement ; démo privée présentée comme telle | Conforme au code actuel, à relire |
+
+Non requis pour la démo privée seulement : G1 définitif, G2, G3 définitifs, G5, G6 (aucun e-mail envoyé), G10 (pas de production), G11. Ils restent **bloquants pour la production**.
+
+### Production : **bloquée (NO GO)**
+
+Les gates G1 à G13 ci-dessous restent tous requis avant toute ouverture publique. Aucune décision légale n'est tranchée ici.
+
+## Gates bloquants production (aucune ouverture publique tant qu'une case reste vide)
 
 | Gate | Statut | Qui |
 |---|---|---|
