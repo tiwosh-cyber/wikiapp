@@ -205,7 +205,7 @@ SHA, commandes et sorties (build, pytest, verify), captures 1440, 768 et 390 px 
 
 ## 11. Suivi du lot 1
 
-**Statut : implémenté en local, smoke Claude partiel, à contrôler par Codex.** Ticket : [#1](https://github.com/tiwosh-cyber/wikiapp/issues/1). Branche locale `feature/wikiapp-lot1`, non poussée. Commit de passation `284d9aa` ; SHA du lot : voir le commit « feat(lot1) » qui suit.
+**Statut : QA Codex NO GO sur `af5165c`, correction 1 livrée en local (voir fin de section), recontrôle Codex attendu.** Ticket : [#1](https://github.com/tiwosh-cyber/wikiapp/issues/1). Branche locale `feature/wikiapp-lot1`, non poussée. Commit de passation `284d9aa` ; SHA du lot : voir le commit « feat(lot1) » qui suit.
 
 **Livré**
 - `frontend/` : copie de l'aperçu + `src/api.ts` (envoi `fetch` `keepalive`, sans erreur visible) + `vite.config.ts` (proxy `/api` local). Envoi après la réponse à une soumission ; clics résultat, suggestion, carte du jour. `design-preview/` inchangé.
@@ -233,3 +233,24 @@ SHA, commandes et sorties (build, pytest, verify), captures 1440, 768 et 390 px 
 - Non vérifié : parcours navigateur → proxy Vite → FastAPI réel (appels HTTP depuis le shell refusés dans la session de Claude) ; montage Vercel (H1, lot 4) — Vercel peut exposer chaque `.py` de `api/` comme fonction, à vérifier en Preview.
 - Limitation de débit non codée : à traiter au lot 4 (pare-feu Vercel), sans IP persistante.
 - Modèle universel DESIGN.md importé à l’identique par Dot.
+
+### Correction 1 — après QA Codex NO GO (22/12/2026, base `af5165c`)
+
+**Verdict Codex initial : NO GO.** Validé : 40 tests dont 5 SQL sur DEV, 2 migrations rejouées, 8 paires de captures identiques, parcours navigateur → Vite → FastAPI → Neon (5 deltas OK). **Bloquant** : deux soumissions rapprochées, la première réponse Wikipédia retardée, la seconde annulait la première avant `countSearch` → 1 seul événement, contraire à R-STAT-01 (+1 par validation). Mineurs : `maxLength` du champ (unités UTF-16) tronquait 300 emoji à 150 ; `openapi.yaml` déclarait `Authorization` comme paramètre ordinaire, ce qu'OpenAPI 3.2.0 ignore.
+
+**Correction (frontend + docs, API inchangée)**
+- `main.tsx` : la requête Wikipédia d'une soumission n'est plus interrompue ; seul son affichage est annulé. Chaque soumission envoie exactement un événement avec son vrai résultat (nombre réel ; `null` seulement en cas d'échec Wikipédia, Q6). « Réessayer » n'envoie toujours rien (Q3) ; l'`event_id` reste unique par soumission (déduplication serveur inchangée). Aucun changement visuel.
+- Champ : `maxLength` retiré, limite de 300 **points Unicode** (comme l'API) ; troncature seulement au-delà de la limite, curseur conservé.
+- `openapi.yaml` : déclaration `Authorization` retirée ; description du refus 401 sans écriture et de la fenêtre d'idempotence (reçus purgés après 1 jour). `DATA.md` et `TESTING.md` actualisés.
+
+**Contrôle ciblé (poste de Pierre, ports libres 5186/5187, serveurs arrêtés ensuite)**
+
+| Contrôle | Résultat |
+|---|---|
+| `npm run build` | Réussi |
+| `pytest api/tests` | 35 réussis, 5 ignorés (SQL DEV non relancés : API et migration inchangées depuis la QA Codex) |
+| `compare.mjs` | 8 paires identiques pixel par pixel |
+| `verify.mjs` | Réussi, dont la nouvelle régression déterministe (2 soumissions rapprochées → 2 événements distincts, annulation par « Effacer » comptée, « Réessayer » sans doublon) et 300 emoji acceptés |
+| Régression sur l'ancien code | Échoue comme attendu (1 événement au lieu de 2) |
+
+Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, limitation de débit, montage Vercel (H1), WCAG. Recontrôle Codex attendu sur le nouveau SHA.

@@ -17,7 +17,8 @@ Aucune IP, aucun identifiant de visiteur, aucun `user_id`, aucune frappe. `day` 
 
 - **Recherche soumise** (`POST /api/searches`) : +1 `searches` (`signed_in = false` au lot 1). `results = 0` → +1 `zero_results`. `results = null` (échec Wikipédia) → +1 `failed`.
   - Hypothèse DEV **Q6** : une recherche en échec compte comme recherche ; la part « sans résultat » se calculera sur `searches - failed`.
-  - Hypothèse DEV **Q3** : « Réessayer » n'envoie rien. Une recherche annulée par une nouvelle soumission avant réponse n'est pas comptée.
+  - Hypothèse DEV **Q3** : « Réessayer » n'envoie rien.
+  - R-STAT-01 : chaque soumission envoie exactement un événement, avec son vrai résultat, même si une soumission plus récente ou « Effacer » a annulé son affichage (annulation ≠ échec : `results` vaut le nombre réel, `null` seulement si Wikipédia échoue). Correction du NO GO Codex du 22/12/2026.
   - Hypothèse DEV **Q8** : règles « proposées » du cadrage appliquées telles quelles (comptage à la validation, clics séparés par source, suggestion ≠ recherche).
 - **Terme** : normalisé (NFKC, minuscules `casefold`, espaces réduits) puis +1 dans `term_daily` s'il est éligible. Hypothèse DEV en attente de **Q2** : un terme contenant `@` ou au moins 9 chiffres (e-mail, téléphone, carte) n'est pas conservé, mais reste compté dans `search_daily`. Seuil de rareté : appliqué à la lecture (lot 3), pas au stockage.
 - **Clic** (`POST /api/clicks`) : +1 `click_daily` ; jamais de ligne dans `search_daily`.

@@ -148,6 +148,9 @@ try {
       }
       await input.fill('b'.repeat(301))
       assert.equal((await input.inputValue()).length, 300)
+      // Limite en points Unicode, comme l'API : 300 emoji acceptés (et non 150), le 301e retiré.
+      await input.fill('😀'.repeat(301))
+      assert.equal(Array.from(await input.inputValue()).length, 300)
 
       assert.ok(sent.every(event => event.method === 'POST' && uuid.test(event.body.event_id)))
       assert.equal(new Set(sent.map(event => event.body.event_id)).size, sent.length)
@@ -185,6 +188,79 @@ try {
   await feed.locator('.results').getByRole('link', { name: 'Mercure (nouvel onglet)', exact: true }).waitFor()
   assert.equal(await feed.locator('#history-title').count(), 0)
   console.log('Éphéméride indisponible : masquée, recherche réelle opérationnelle')
+
+  // Régression R-STAT-01 (QA Codex, NO GO) : réponses Wikipédia figées et retenues à la demande.
+  // Une soumission dont l'affichage est annulé (soumission suivante ou « Effacer ») compte quand même, une seule fois.
+  const race = await browser.newPage()
+  const cors = { 'Access-Control-Allow-Origin': '*' }
+  const raced = []
+  const gates = {}
+  const gate = q => { let open; gates[q] = new Promise(resolve => { open = resolve }); return open }
+  let down = false
+  await race.route(isApi, route => {
+    raced.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() })
+    return route.fulfill({ status: 204 })
+  })
+  await race.route('https://fr.wikipedia.org/api/rest_v1/feed/onthisday/**', route => route.fulfill({ status: 503, headers: cors }))
+  await race.route(titleSearch, route => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"pages":[]}' }))
+  await race.route(pageSearch, async route => {
+    const q = new URL(route.request().url()).searchParams.get('q')
+    await gates[q]
+    if (down) return route.fulfill({ status: 503, headers: cors })
+    const n = { Lente: 2, Rapide: 3, Abandon: 0 }[q] ?? 1
+    route.fulfill({ status: 200, contentType: 'application/json', headers: cors,
+      body: JSON.stringify({ pages: Array.from({ length: n }, (_, i) => ({ key: `${q}_${i}`, title: `${q} ${i}` })) }) })
+  })
+  const searches = () => raced.filter(event => event.path === '/api/searches').map(event => event.body)
+  const until = async count => {
+    for (let i = 0; searches().length < count && i < 100; i++) await race.waitForTimeout(50)
+    await race.waitForTimeout(150)
+    assert.equal(searches().length, count)
+  }
+  await race.goto(app)
+  const raceInput = race.getByRole('textbox', { name: 'Rechercher sur Wikipédia' })
+  const status = race.locator('main p[role="status"]')
+
+  // 1) « Lente » retenue, « Rapide » soumise juste après : seul « Rapide » s'affiche, les deux comptent.
+  const openLente = gate('Lente')
+  await raceInput.fill('Lente')
+  await raceInput.press('Enter')
+  await raceInput.fill('Rapide')
+  await raceInput.press('Enter')
+  await status.getByText('3 résultats affichés.').waitFor({ state: 'attached' })
+  await until(1)
+  openLente()
+  await until(2)
+  assert.deepEqual(searches().map(({ query, results }) => ({ query, results })),
+    [{ query: 'Rapide', results: 3 }, { query: 'Lente', results: 2 }])
+  assert.equal(await race.getByRole('heading', { name: 'Résultats pour « Rapide »' }).count(), 1)
+  assert.equal(await status.innerText(), '3 résultats affichés.')
+
+  // 2) « Abandon » retenue puis « Effacer » : accueil affiché, la soumission compte avec son vrai résultat (0, pas un échec).
+  const openAbandon = gate('Abandon')
+  await raceInput.fill('Abandon')
+  await raceInput.press('Enter')
+  await race.getByRole('button', { name: 'Effacer la recherche' }).click()
+  await race.locator('#results-title').waitFor({ state: 'detached' })
+  openAbandon()
+  await until(3)
+  assert.deepEqual(searches().at(-1).query, 'Abandon')
+  assert.equal(searches().at(-1).results, 0)
+  assert.equal(await race.locator('#results-title').count(), 0)
+
+  // 3) Échec Wikipédia : 1 envoi results null ; « Réessayer » (réussi) n'ajoute rien (Q3).
+  down = true
+  await raceInput.fill('Panne')
+  await raceInput.press('Enter')
+  await race.getByRole('button', { name: 'Réessayer' }).waitFor()
+  await until(4)
+  assert.equal(searches().at(-1).results, null)
+  down = false
+  await race.getByRole('button', { name: 'Réessayer' }).click()
+  await status.getByText('1 résultats affichés.').waitFor({ state: 'attached' })
+  await until(4)
+  assert.equal(new Set(searches().map(event => event.event_id)).size, 4)
+  console.log('Soumissions rapprochées / annulées : 1 envoi chacune (4 événements distincts), « Réessayer » sans doublon')
 } finally {
   await browser.close()
 }

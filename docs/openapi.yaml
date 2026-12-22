@@ -25,14 +25,12 @@ paths:
     post:
       summary: Compter une recherche soumise (anonyme)
       description: >
-        Envoyée après la réponse Wikipédia à une soumission (Entrée ou Rechercher), jamais à la frappe
-        ni sur « Réessayer » (hypothèse DEV Q3). Un même event_id n'est compté qu'une fois.
-        Tout en-tête Authorization renvoie 401 au lot 1 (pas de bascule silencieuse en anonyme).
-      parameters:
-        - name: Authorization
-          in: header
-          required: false
-          schema: { type: string }
+        Envoyée une fois par soumission (Entrée ou Rechercher), après la réponse Wikipédia, y compris
+        si une soumission plus récente ou « Effacer » a annulé son affichage ; jamais à la frappe
+        ni sur « Réessayer » (hypothèse DEV Q3). Idempotence : un même event_id n'est compté qu'une fois
+        tant que son reçu est conservé (purge des reçus de plus d'un jour). Lot 1 sans authentification :
+        toute requête portant un en-tête Authorization est refusée en 401, sans écriture
+        (pas de bascule silencieuse en anonyme).
       requestBody:
         required: true
         content:
@@ -40,7 +38,7 @@ paths:
             schema: { $ref: '#/components/schemas/Search' }
       responses:
         '204': { description: Comptée, ou retransmission ignorée }
-        '401': { description: En-tête Authorization présent (non vérifiable au lot 1) }
+        '401': { description: Requête portant un en-tête Authorization (non vérifiable au lot 1), rien n'est écrit }
         '422': { description: Corps invalide }
         '503': { description: Base de données indisponible }
   /api/clicks:

@@ -138,6 +138,18 @@ function App() {
     }
   }
 
+  // maxLength compte des unités UTF-16 (un emoji = 2) ; l'API limite à 300 points Unicode.
+  // Le texte n'est tronqué qu'au-delà de la limite, et le curseur reste en place.
+  function limit(field: HTMLInputElement) {
+    const chars = Array.from(field.value)
+    if (chars.length <= 300) return edit(field.value)
+    const caret = field.selectionStart ?? 300
+    edit(chars.slice(0, 300).join(''))
+    requestAnimationFrame(() => input.current?.setSelectionRange(caret, caret))
+  }
+
+  // R-STAT-01 : exactement un envoi par soumission, même si une soumission plus récente ou « Effacer »
+  // annule son affichage ; la requête Wikipédia n'est donc pas interrompue, seul l'affichage l'est.
   // Hypothèse DEV Q3 : « Réessayer » (retry) n'est pas une nouvelle recherche soumise.
   async function submit(event?: FormEvent, retry = false) {
     event?.preventDefault()
@@ -149,20 +161,14 @@ function App() {
       return
     }
     searchRequest.current?.abort()
-    const request = new AbortController()
-    searchRequest.current = request
+    const display = new AbortController()
+    searchRequest.current = display
     focusResults.current = true
     setResults({ kind: 'loading', query: term })
-    try {
-      const articles = await search(term, 'page', request.signal)
-      if (request.signal.aborted) return
-      setResults({ kind: 'ready', query: term, articles })
-      if (!retry) countSearch(term, articles.length)
-    } catch {
-      if (request.signal.aborted) return
-      setResults({ kind: 'error', query: term })
-      if (!retry) countSearch(term, null)
-    }
+    const articles = await search(term, 'page', new AbortController().signal).catch(() => null)
+    if (!retry) countSearch(term, articles?.length ?? null) // null : échec Wikipédia (Q6)
+    if (display.signal.aborted) return
+    setResults(articles ? { kind: 'ready', query: term, articles } : { kind: 'error', query: term })
   }
 
   function searchKeys(event: KeyboardEvent<HTMLFormElement>) {
@@ -216,8 +222,8 @@ function App() {
           }}>
           <div className="search-box">
             <label htmlFor="search-input" className="search-label"><Icon name="search" /><span className="sr-only">Rechercher sur Wikipédia</span></label>
-            <input id="search-input" ref={input} value={query} onChange={event => edit(event.target.value)} onFocus={() => setSuggesting(true)}
-              placeholder="Rechercher sur Wikipédia" autoComplete="off" maxLength={300} enterKeyHint="search" />
+            <input id="search-input" ref={input} value={query} onChange={event => limit(event.currentTarget)} onFocus={() => setSuggesting(true)}
+              placeholder="Rechercher sur Wikipédia" autoComplete="off" enterKeyHint="search" />
             {query && <button className="icon-button clear" type="button" aria-label="Effacer la recherche" onClick={() => { edit(''); input.current?.focus() }}><Icon name="x" /></button>}
             <button type="submit" className="primary">Rechercher</button>
           </div>

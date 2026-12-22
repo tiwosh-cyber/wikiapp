@@ -33,8 +33,9 @@ npm.cmd run test:browser --prefix frontend
 ```
 
 - `compare.mjs` : 8 paires de captures (accueil et résultats « Mercure », 1440 × 900 et 390 × 844, clair et sombre) de `frontend` et `design-preview`, dans la même exécution, avec réponses Wikipédia figées (première réponse réelle mise en cache puis servie aux deux). Égalité octet par octet des PNG. En cas d'écart, captures dans `frontend/test-results/` (ignoré).
-- `verify.mjs` : parcours réels Wikipédia (4 configurations) et contrat des envois `/api` interceptés : rien à la frappe, 1 envoi par soumission après réponse, `results` 0 / null, « Réessayer » sans envoi, clics `on_this_day`, `suggestion`, `result`, `event_id` uuid v4 unique, cas limites (300 caractères, emoji, espaces, 301 tronqué par le champ). API en 503 puis coupée : recherche intacte, aucune erreur visible. Éphéméride indisponible : masquée. Ne réécrit aucune preuve de `design-preview/evidence/`.
-- URL surchargeables : `WIKIAPP_URL`, `PREVIEW_URL`.
+- `verify.mjs` : parcours réels Wikipédia (4 configurations) et contrat des envois `/api` interceptés : rien à la frappe, 1 envoi par soumission après réponse, `results` 0 / null, « Réessayer » sans envoi, clics `on_this_day`, `suggestion`, `result`, `event_id` uuid v4 unique, cas limites (300 caractères, emoji, espaces, 301 tronqué par le champ, 300 emoji acceptés : limite en points Unicode comme l'API). API en 503 puis coupée : recherche intacte, aucune erreur visible. Éphéméride indisponible : masquée. Ne réécrit aucune preuve de `design-preview/evidence/`.
+  - Régression R-STAT-01 **déterministe** (réponses Wikipédia figées, retenues à la demande) : soumission « Lente » retenue puis « Rapide » → seul « Rapide » s'affiche, 2 événements distincts avec leurs vrais résultats ; soumission retenue puis « Effacer » → comptée (0, pas un échec) ; échec → `null`, puis « Réessayer » réussi → aucun envoi de plus. Ce bloc échoue sur l'ancien code (1 événement au lieu de 2).
+- URL surchargeables : `WIKIAPP_URL`, `PREVIEW_URL`. Si le shell interdit de définir des variables : `node --input-type=module -e "process.env.WIKIAPP_URL='http://localhost:5186'; await import('./frontend/verify.mjs')"`.
 
 ## Parcours local complet (avec API)
 
