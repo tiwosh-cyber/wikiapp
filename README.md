@@ -2,7 +2,7 @@
 
 Recherche publique Wikipédia en français, avec historique personnel synchronisé et tableau de bord administrateur. Projet portfolio, **démo privée** : comptes fictifs uniquement, aucune inscription publique, **aucune mise en production**.
 
-> Statut (22/12/2026) : lots 1 à 4 intégrés et acceptés **en DEV** sur `main`. Ouverture publique : NO GO (ticket #4 ouvert). Un projet Vercel vide protégé et une branche Neon `demo-private` existent (rien déployé) ; tout déploiement, même privé, attend l'accord explicite de Pierre. Voir [Limites](#limites).
+> Statut (22/12/2026, base `8ecd870`) : lots 1 à 4 acceptés **en DEV** sur `main`. **Démo privée déployée sur Vercel** après accord de Pierre (22/12 à 15h08) : bilan **GO AVEC RÉSERVES**, protégée par Vercel Authentication sur tous les accès. Ouverture publique : **NO GO** (ticket #4 ouvert pour les réserves). Aucun changement de production Neon/VPS. Voir [Démo privée sur Vercel](#démo-privée-sur-vercel) et [Limites](#limites).
 
 ## Fonctionnalités testées
 
@@ -97,14 +97,31 @@ npm.cmd run test:admin --prefix frontend     # Chrome local
 
 **Derniers résultats connus** (relayés par Dot, 22/12/2026, non rejoués lors de la rédaction de ce README) : 136 tests API hors ligne réussis ; build TypeScript/Vite réussi ; contrôle Chrome local avec la CSP de `vercel.json`. Les tests SQL réels (`test_db.py`) dépendent d'une branche Neon DEV ; la QA indépendante Codex du lot 4 a eu lieu le 22/12/2026 à 14h02 (via VS Code) sur `137cbe6` (code `908a7f3`). Résultats relayés via le ticket #4, non exécutés par Claude : 5 tests JWT ciblés ; six scénarios Chrome (clair/sombre, 390/768/1440) ; navigation et clavier, CSP locale sans violation ; recherche simulée ; grep du bundle : 0 motif (voir plan §14).
 
+## Démo privée sur Vercel
+
+URL : https://wikiapp-demo.vercel.app/ (accès réservé : tout visiteur anonyme est redirigé vers la connexion Vercel). Ce premier déploiement est techniquement classé « Production » par Vercel, mais le projet reste protégé (`all`) ; ce n'est pas une ouverture publique.
+
+**Configuration du projet Vercel (réglages du projet, `vercel.json` inchangé)** : l'autodétection avait choisi le backend FastAPI (premier déploiement READY mais accueil et API en 404). Correction par réglages uniquement :
+
+- Framework preset : **Vite**
+- Build command (override) : `npm --prefix frontend ci && npm --prefix frontend run build`
+- Output directory : `frontend/dist`
+- Node.js : 24 ; région des fonctions : `fra1`
+
+Code déployé inchangé (`908a7f3`) ; second déploiement READY. Base : branche Neon `demo-private`, 4 migrations appliquées, comptes fictifs uniquement, inscriptions désactivées. Variables d'environnement : jamais dans le dépôt (voir [DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+
+**Preuves relayées par Dot (non rejouées par Claude)** : anonyme (accueil, API, URL générée) → 302 vers la connexion ; navigateur authentifié : accueil, événements du jour, recherche « Mercure » (12 résultats), `/api/health` `status: ok`, `/api/me` sans jeton → « Session requise », accès direct à la confidentialité avec bandeau provisoire ; SQL : 6 tables, 1 admin fictif, recherche, réponse et terme persistés ; connexion Neon Auth des deux comptes fictifs vérifiée (JWT réel, `aud`/`sub` concordants).
+
+**Non vérifié** : parcours navigateur connecté (historique, admin) sur Vercel (déjà vérifiés en DEV) ; console CSP et grep du bundle en ligne ; SMTP et réinitialisation du mot de passe (reportés).
+
 ## Documentation
 
 [START_HERE](docs/START_HERE.md) · [PRD](docs/PRD.md) · [APP_FLOW](docs/APP_FLOW.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [DATA](docs/DATA.md) · [GLOSSARY](docs/GLOSSARY.md) · [DESIGN](docs/DESIGN.md) · [UXUI_DESIGN_SYSTEM](docs/UXUI_DESIGN_SYSTEM.md) · [IMPLEMENTATION_PLAN](docs/IMPLEMENTATION_PLAN.md) · [TESTING](docs/TESTING.md) · [PRE-DEPLOIEMENT](docs/PRE-DEPLOIEMENT.md) · [DEPLOYMENT](docs/DEPLOYMENT.md) · [openapi.yaml](docs/openapi.yaml)
 
 ## Limites
 
-- **Démo privée** : comptes fictifs, aucune inscription publique, aucun déploiement. Pas de production.
+- **Démo privée** : comptes fictifs, aucune inscription publique, déploiement Vercel protégé uniquement. Ouverture publique : NO GO.
 - Textes légaux provisoires ; durées de conservation, suppression de compte, seuil de rareté et liste de termes sensibles non validés (gates G1–G3).
 - Google/A1 désactivé (`GOOGLE_ENABLED = false`) ; SMTP de production et réinitialisation du mot de passe non validés (G6).
-- Montage Vercel, en-têtes de sécurité et domaines de confiance Neon Auth : non prouvés, en attente de la Preview protégée (G7–G9).
+- En-têtes de sécurité, console CSP et grep du bundle en ligne : non rejoués sur la démo (G9, G12) ; domaines de confiance Neon Auth à confirmer pour toute cible publique (G7).
 - Voir [PRE-DEPLOIEMENT.md](docs/PRE-DEPLOIEMENT.md) pour les gates **démo privée** et les gates **production** (bloquée).

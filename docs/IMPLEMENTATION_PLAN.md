@@ -428,3 +428,7 @@ Branche `docs/wikiapp-demo-private` (base `main` 137cbe6). Pierre choisit une **
 **Contrôles Claude** : cohérence README / fichiers réels et liens relatifs ; `git diff --check`. **Non exécutés** : pytest, build, tests navigateur (les 136 tests restent ceux de la décision du 22/12 13h42, non rejoués).
 
 **Reste** : D3 à D6 (preuves sur Preview protégée, accord explicite de Pierre sur SHA, cible et action), puis décisions légales G1–G3 pour la production.
+
+### 15.1 Démo privée Vercel (22/12/2026, base `8ecd870`) : GO AVEC RÉSERVES
+
+Accord de Pierre à 15h08 (déploiement Vercel privé, migrations branche démo uniquement). Premier déploiement READY mais 404 (autodétection FastAPI) ; corrigé par réglages projet (preset Vite, build `npm --prefix frontend ci && npm --prefix frontend run build`, `frontend/dist`, Node 24, `fra1`), code `908a7f3` et `vercel.json` inchangés ; second déploiement READY, protection `all`. Preuves relayées par Dot, non rejouées par Claude : détail dans [PRE-DEPLOIEMENT.md](PRE-DEPLOIEMENT.md). **Reste** : parcours connecté sur Vercel, console CSP et grep du bundle en ligne, SMTP/reset ; public NO GO ; ticket #4 ouvert.

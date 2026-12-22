@@ -1,12 +1,12 @@
 # WikiApp — pré-déploiement (lot 4)
 
-État au 22/12/2026 : préparé par Claude en DEV, **rien n'est déployé ni validé**. Verdict attendu : GO / GO AVEC RÉSERVES / NO GO par Dot et Codex, puis accord de Pierre sur le SHA. Procédure : [DEPLOYMENT.md](DEPLOYMENT.md).
+État au 22/12/2026 : **démo privée Vercel déployée** (accord de Pierre à 15h08), bilan **GO AVEC RÉSERVES** ; production/public : **NO GO**, rien de validé pour l'ouverture publique. Verdict attendu : GO / GO AVEC RÉSERVES / NO GO par Dot et Codex, puis accord de Pierre sur le SHA. Procédure : [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Décision Pierre : démo privée (ticket #4, branche `docs/wikiapp-demo-private`)
 
 Périmètre choisi : **démo privée**, comptes fictifs, aucune inscription publique, aucun déploiement production. Cette section ne lève aucun gate de production et ne valide aucune décision légale.
 
-### Gates démo privée (preview protégée, non autorisée à ce jour)
+### Gates démo privée (déployée et protégée ; statuts ci-dessous antérieurs au déploiement, voir le bilan plus bas)
 
 | Gate | Condition | Statut |
 |---|---|---|
@@ -20,12 +20,16 @@ Périmètre choisi : **démo privée**, comptes fictifs, aucune inscription publ
 
 Non requis pour la démo privée seulement : G1 définitif, G2, G3 définitifs, G5, G6 (aucun e-mail envoyé), G10 (pas de production), G11. Ils restent **bloquants pour la production**.
 
-### État des cibles démo privée (préparé par Dot, relayé le 22/12/2026, non revérifié ici)
+### Bilan démo privée (22/12/2026, base `8ecd870`, code `908a7f3` inchangé) : **GO AVEC RÉSERVES**
 
-- **Vercel** : projet `wikiapp-demo` **vide**, protection SSO sur tous les accès (`ssoProtection` = `all` confirmé), `live` = false. Aucun déploiement.
-- **Neon** : branche `demo-private`, distincte de `dev-lot1` et de la production ; deux comptes `.test`, aucun compte réel ; inscription désactivée côté Neon Auth ; **zéro table applicative** (migrations 001→004 à appliquer après accord).
-- **Point bloquant** : Vercel documente que le **premier déploiement d'un projet est techniquement classé « production »**, même protégé. Ne pas le lancer. Il faut l'**accord explicite de Pierre** pour ce déploiement privé, ou une autre solution.
-- Aucune URL de connexion ni secret n'est consigné dans le dépôt.
+Accord de Pierre le 22/12 à 15h08 : déploiement Vercel privé (premier déploiement techniquement « Production », projet protégé sur tous les accès) et migrations **exclusivement sur la branche démo**. Preuves relayées par Dot, non rejouées par Claude.
+
+- **Incident corrigé** : premier déploiement READY mais accueil et API en 404 (autodétection backend FastAPI). Correction par réglages du projet uniquement (preset Vite, build `npm --prefix frontend ci && npm --prefix frontend run build`, sortie `frontend/dist`, Node 24, région `fra1`) ; `vercel.json` et code inchangés ; second déploiement READY.
+- **Accès** : `https://wikiapp-demo.vercel.app/`, Vercel Authentication = `all` ; anonyme (accueil, API, URL générée) → 302 vers la connexion.
+- **Navigateur authentifié** : accueil, événements du jour, recherche « Mercure » (12 résultats), `/api/health` `status: ok`, `/api/me` sans jeton → « Session requise », confidentialité avec bandeau provisoire.
+- **Base (branche démo)** : 4 migrations (15 instructions), 6 tables, 1 admin fictif, recherche + réponse + terme persistés ; deux comptes fictifs, zéro réel, inscriptions désactivées. Connexion Neon des deux comptes via l'API et un JWT réel : `aud`/`sub` concordants, mot de passe non exposé.
+- **Réserves / non vérifié** : parcours connecté (historique, admin) sur Vercel (déjà vérifié en DEV) ; console CSP et grep du bundle en ligne non rejoués (D6, G9, G12) ; SMTP et réinitialisation reportés (G6).
+- Aucun changement de production Neon ni de VPS. Aucun nom d'hôte, identifiant interne, mot de passe ni donnée de compte consigné. Ticket #4 **ouvert** pour les réserves ; pas de clôture publique.
 
 ### Production : **bloquée (NO GO)**
 

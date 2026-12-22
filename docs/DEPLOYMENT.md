@@ -1,6 +1,10 @@
-# WikiApp — procédure de déploiement (préparée, NON exécutée)
+# WikiApp — procédure de déploiement (démo privée exécutée ; production NON exécutée)
 
-Aucune étape n'est autorisée sans accord explicite de Pierre sur le SHA et gates de [PRE-DEPLOIEMENT.md](PRE-DEPLOIEMENT.md) fermés. Pas de VPS. Un seul projet Vercel à la racine (`vercel.json`).
+**Statut 22/12/2026** : démo privée déployée sur Vercel (accord de Pierre à 15h08), migrations 001→004 appliquées sur la branche Neon démo uniquement, bilan GO AVEC RÉSERVES ([PRE-DEPLOIEMENT.md](PRE-DEPLOIEMENT.md)). Production/public : NO GO.
+
+**Réglages du projet Vercel de la démo** (dans le projet, `vercel.json` non modifié) : Framework preset **Vite** (l'autodétection FastAPI donnait accueil/API en 404) ; build `npm --prefix frontend ci && npm --prefix frontend run build` ; output `frontend/dist` ; Node 24 ; région `fra1` ; Vercel Authentication `all`. Retour arrière démo : re-promouvoir le déploiement précédent ou suspendre le projet.
+
+Pour la production, aucune étape n'est autorisée sans accord explicite de Pierre sur le SHA et gates de [PRE-DEPLOIEMENT.md](PRE-DEPLOIEMENT.md) fermés. Pas de VPS. Un seul projet Vercel à la racine (`vercel.json`).
 
 ## 1. Variables (Vercel, par environnement ; jamais dans le dépôt)
 | Variable | Portée | Note |
