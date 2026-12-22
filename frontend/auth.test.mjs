@@ -34,7 +34,7 @@ try {
   // Garde-fou : sinon les scénarios « rien n'est envoyé » passeraient à vide (auth null ou vrai SDK).
   assert.equal(auth, fake, 'src/auth.ts doit utiliser le faux client (VITE_NEON_AUTH_URL + alias @neon/auth)')
   const searches = () => sent.filter(e => e.url === '/api/searches')
-  const reset = () => { sent.length = 0; forgetToken() }
+  const reset = () => { sent.length = 0; forgetToken('A') } // compte A affiché
 
   // 1. Connecté mais GET /token en panne ou session expirée : rien n'est envoyé, surtout pas en anonyme.
   for (const failure of [async () => { throw new Error('réseau') }, async () => ({ data: null })]) {
@@ -62,7 +62,7 @@ try {
 
   // 4. Changement de compte entre les deux phases : l'événement garde son propriétaire et son jeton.
   const finishA = countSearch('De A', true)
-  forgetToken(); fake.token = async () => ({ data: { token: B } })
+  forgetToken('B'); fake.token = async () => ({ data: { token: B } })
   assert.equal(await authToken(), B)
   finishA(2)
   countSearch('De B', true)(5)
@@ -79,7 +79,7 @@ try {
   fake.token = () => new Promise(resolve => { release = () => resolve({ data: { token: A } }) })
   const finish = countSearch('Course', true)
   await flush()
-  forgetToken() // déconnexion de A, puis connexion de B
+  forgetToken('B') // déconnexion de A, puis connexion de B
   release(); finish(1)
   await flush()
   assert.deepEqual(searches(), [], 'jeton du compte précédent jamais envoyé')
@@ -95,7 +95,20 @@ try {
   await flush()
   assert.equal(searches()[0].auth, `Bearer ${A}`)
 
-  console.log('auth.test : OK (6 scénarios)')
+  // 7. Session en relecture (compte inconnu) : aucun jeton demandé ni rendu, rien n'est envoyé.
+  reset(); forgetToken(); calls = 0
+  fake.token = async () => { calls++; return { data: { token: A } } }
+  assert.equal(await authToken(), null)
+  assert.equal(calls, 0, 'pas de GET /token sans compte confirmé')
+
+  // 8. Session changée ailleurs (cookie de B) alors que A est affiché : jeton de B ni rendu ni mis en cache.
+  reset(); fake.token = async () => ({ data: { token: B } })
+  assert.equal(await authToken(), null, 'jeton d’un autre compte refusé')
+  countSearch('Mauvais compte', true)(1)
+  await flush()
+  assert.deepEqual(searches(), [])
+
+  console.log('auth.test : OK (8 scénarios)')
 } finally {
   await vite.close()
 }

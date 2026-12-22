@@ -9,7 +9,7 @@ const when = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 
 
 /** E3 — espace personnel. Les données viennent uniquement de l'API, qui filtre par l'identité du JWT vérifié. */
 export function Account({ user, onRelaunch, onSignIn, onSignOut }: {
-  user: User | null; onRelaunch: (query: string) => void; onSignIn: () => void; onSignOut: () => void
+  user: User | null | undefined; onRelaunch: (query: string) => void; onSignIn: () => void; onSignOut: () => void
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [failure, setFailure] = useState('')
@@ -43,8 +43,12 @@ export function Account({ user, onRelaunch, onSignIn, onSignOut }: {
 
   if (!user) return <section className="shell account" aria-labelledby="account-title">
     <header className="section-head"><h2 id="account-title" ref={heading} tabIndex={-1}>Mon espace</h2></header>
-    <p className="result-status">Connectez-vous pour retrouver votre historique de recherche.</p>
-    <button type="button" className="primary retry" onClick={onSignIn}>Connexion</button>
+    {user === undefined
+      ? <p role="status" className="result-status"><span className="spinner" aria-hidden="true" /> Vérification de la session…</p>
+      : <>
+        <p className="result-status">Connectez-vous pour retrouver votre historique de recherche.</p>
+        <button type="button" className="primary retry" onClick={onSignIn}>Connexion</button>
+      </>}
   </section>
 
   return <section className="shell account" aria-labelledby="account-title">

@@ -82,13 +82,16 @@ function App() {
   const focusResults = useRef(false)
   // Trois vues sans routeur (plan §3) ; /admin arrive au lot 3.
   const [path, setPath] = useState(() => location.pathname)
-  const [user, setUser] = useState<User | null>(null)
+  // undefined : session en cours de lecture (chargement, retour d'onglet) ; null : anonyme confirmé.
+  const [user, setUser] = useState<User | null | undefined>(auth ? undefined : null)
+  const session = useRef<Promise<User | null>>(Promise.resolve(null))
+  const known = useRef(user) // même valeur que `user`, à jour sans attendre le rendu (soumission immédiate)
   const [resetToken] = useState(() => new URLSearchParams(location.search).get('token'))
 
   useEffect(() => {
     const update = () => setPath(location.pathname)
     addEventListener('popstate', update)
-    if (auth) void currentUser().then(signedIn)
+    if (auth) revalidate()
     if (resetToken) dialog.current?.showModal()
     return () => removeEventListener('popstate', update)
   }, [resetToken])
@@ -98,22 +101,38 @@ function App() {
     setPath(to)
   }
 
-  // Nouveau compte (ou session retrouvée) : jeton du compte précédent oublié, puis préchargé en mémoire.
+  // Compte confirmé (connexion, session lue) ou anonyme : jeton du compte précédent oublié, puis préchargé.
   function signedIn(next: User | null) {
-    forgetToken()
-    setUser(next)
+    session.current = Promise.resolve(next)
+    forgetToken(next?.id ?? null)
+    setUser(known.current = next)
     if (next) void authToken()
   }
 
-  // Connexion/déconnexion dans un autre onglet : au retour, le jeton en mémoire peut être celui du compte
-  // précédent. Oublié tout de suite (avant toute recherche), puis compte et historique resynchronisés si changés.
+  // Lecture de session (chargement, ou retour d'onglet : compte peut-être changé ailleurs). Compte, historique
+  // et jeton masqués tout de suite ; l'issue n'est appliquée que si rien de plus récent ne l'a remplacée.
+  function revalidate() {
+    forgetToken()
+    setUser(known.current = undefined)
+    const read: Promise<User | null> = currentUser().then(next => {
+      if (session.current === read) signedIn(next)
+      return next
+    })
+    session.current = read
+  }
+
+  // Issue de la dernière lecture de session, même si une relecture démarre pendant l'attente.
+  async function settledUser() {
+    for (;;) {
+      const read = session.current
+      const next = await read
+      if (read === session.current) return next
+    }
+  }
+
   useEffect(() => {
     if (!auth) return
-    const recheck = () => {
-      if (document.visibilityState !== 'visible') return
-      forgetToken()
-      void currentUser().then(next => setUser(prev => prev?.email === next?.email ? prev : next))
-    }
+    const recheck = () => { if (document.visibilityState === 'visible') revalidate() }
     document.addEventListener('visibilitychange', recheck)
     return () => document.removeEventListener('visibilitychange', recheck)
   }, [])
@@ -122,8 +141,16 @@ function App() {
     // Le JWT déjà émis reste valide au plus 15 min côté serveur (pas de révocation Neon) : limite documentée.
     forgetToken()
     try { await auth?.signOut() } catch { /* l'écran est vidé quoi qu'il arrive */ }
-    setUser(null)
+    signedIn(null)
     navigate('/')
+  }
+
+  // Session en cours de lecture : ni envoi anonyme par défaut ni abandon ; l'événement attend l'issue
+  // (compte → avec son jeton, anonyme confirmé → anonyme). La recherche Wikipédia, elle, n'attend pas.
+  function count(term: string) {
+    if (known.current !== undefined) return countSearch(term, known.current !== null)
+    const queued = settledUser().then(next => countSearch(term, next !== null))
+    return (results: number | null) => void queued.then(finish => finish(results))
   }
 
   useEffect(() => {
@@ -213,7 +240,7 @@ function App() {
     searchRequest.current = display
     focusResults.current = true
     // Compté dès la validation (onglet fermé avant Wikipédia : +1 quand même), résultat réel ensuite.
-    const report = retry ? undefined : countSearch(term, user !== null)
+    const report = retry ? undefined : count(term)
     setResults({ kind: 'loading', query: term })
     const articles = await search(term, 'page', new AbortController().signal).catch(() => null)
     report?.(articles?.length ?? null) // null : échec Wikipédia (Q6)
@@ -258,7 +285,7 @@ function App() {
         }}><span className="monogram" aria-hidden="true">W</span>WikiApp</a>
         <div className="commands">
           <button type="button" className="icon-button" aria-label={dark ? 'Activer le thème clair' : 'Activer le thème sombre'} onClick={toggleTheme}><Icon name={dark ? 'sun' : 'moon'} /></button>
-          {user
+          {user === undefined ? null : user
             ? <a className="sign-in" href="/compte" aria-current={path === '/compte' ? 'page' : undefined} onClick={event => {
               if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
               event.preventDefault()
@@ -270,7 +297,8 @@ function App() {
     </header>
 
     {path === '/compte' ? <main>
-      <Account user={user} onSignIn={() => dialog.current?.showModal()} onSignOut={() => void signOut()} onRelaunch={term => {
+      {/* Remonté à chaque changement d'identité : état et réponses en vol du compte précédent abandonnés. */}
+      <Account key={user?.id ?? String(user)} user={user} onSignIn={() => dialog.current?.showModal()} onSignOut={() => void signOut()} onRelaunch={term => {
         // Hypothèse DEV Q3 : relancer depuis l'historique est une nouvelle recherche soumise (comptée et ajoutée).
         navigate('/')
         setQuery(term)
