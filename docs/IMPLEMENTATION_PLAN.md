@@ -1,6 +1,6 @@
 # WikiApp — plan d'implémentation
 
-Statut : **plan validé ; lot 1 autorisé par Pierre le 22/12/2026 à 08h20 (Paris), en local uniquement**. Lot 2 autorisé en N+1 le 22/12/2026 à 08h44, en worktree isolé, sur base provisoire et **sans activation de Google ni de l'association (A1 ouvert)**. Lots 3 et 4 non autorisés. Aucun push, merge, déploiement, production, VPS ni provisionnement de service. Suivi : lot 1 §11, lot 2 §12.
+Statut : **plan validé ; lot 1 autorisé par Pierre le 22/12/2026 à 08h20 (Paris), en local uniquement**. Lot 2 autorisé en N+1 le 22/12/2026 à 08h44, en worktree isolé, sur base provisoire et **sans activation de Google ni de l'association (A1 ouvert)**. Lots 3 et 4 autorisés en DEV par Pierre le 22/12/2026 à 11h15 (enchaînement selon le workflow, sans mise en production) : lot 3 en N+1 dans le worktree `WikiApp-lot3`, base provisoire `1ebaef7` ; lot 4 seulement après validation des impacts de N+1. Aucun push, merge, déploiement, production, VPS ni provisionnement de service. Suivi : lot 1 §11, lot 2 §12, lot 3 §13.
 
 ## 1. Contexte et état constaté
 
@@ -334,3 +334,45 @@ Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, l
 - RQ-02 : la file n'attend plus de promesse de lecture. Les comptages en attente sont des résolveurs (`waiting`) libérés par `settle()` dès qu'une issue est appliquée (lecture courante, connexion, déconnexion ou échec) ; un numéro de lecture (`reading`) fait ignorer toute lecture remplacée, même si elle ne répond jamais. `event_id` et jeton restent fixés par `countSearch` au moment de l'envoi.
 - Tests : `session.test.mjs` passe à 7 scénarios (5 : exception, 6 : 503, avec B toujours connecté → aucun POST, état indisponible, données masquées, B retrouvé par « Vérifier à nouveau » sans attribution des recherches de la panne ; 7 : lecture A jamais résolue puis B confirmé → deux phases sous B aussitôt, même `event_id`, A tardive ignorée).
 - Contrôle Claude (22/12/2026) : `npm run build` réussi ; `npm run test:auth` 8/8 ; `npm run test:session` 7/7 (les 4 scénarios précédents inchangés). Non fait : exécution des scénarios 5-7 sur `ad6c1de` pour prouver l'échec (restauration temporaire des sources refusée par les permissions), `browser.mjs` de la QA non rejoué, T-JWT, comptes DEV et A1.
+
+## 13. Suivi du lot 3 (N+1)
+
+**Statut : N+1 en cours, développé sur la base provisoire `1ebaef7`** (lot 2 GO technique simulé, QA Codex réelle du lot 2 en cours). Ticket [#3](https://github.com/tiwosh-cyber/wikiapp/issues/3). Branche `feature/wikiapp-lot3` (worktree `.worktrees/WikiApp-lot3`), modifications **non commitées** (git add/commit et `gh` refusés par les permissions de la session de Claude : Dot commite et trace le ticket), non poussée. Lot 4 non commencé.
+
+**Livré**
+- `GET /api/admin/stats?days=30` (`api/index.py`, 1 ≤ `days` ≤ 365) : 401 sans session ou jeton invalide, **403 sans données** si le `sub` vérifié n'est pas dans `admin_users` (rôle relu à chaque appel). Réponse agrégée seulement : série quotidienne (connectés/anonymes, 0 résultat, échecs, réponses abouties, en attente), totaux, évolution (période précédente de même durée), deux Top 10 (`label`, `count`). Aucun historique, aucun `user_id`, aucun secret.
+- Top 10 : seuil de rareté à la lecture (`STATS_MIN_COUNT`, défaut **5, proposition DEV non validée**, Q2) ; exclusion des termes ou titres contenant un mot de la liste explicite `SENSITIVE` (santé, sexualité, religion, données de contact… **proposition DEV à relire par Pierre**), extensible par `STATS_SENSITIVE_TERMS`, plus le filtre e-mail/chiffres du lot 1. Exclus des classements, toujours comptés dans les volumes. Articles : toutes sources de clic confondues.
+- **Réserve R-ADM-01 résolue** (migration additive `004_answered_by_submission_day.sql`, **non appliquée**) : `event_receipts.day` (jour UTC de soumission) ; le résultat s'ajoute à ce jour même s'il arrive après minuit. `search_daily.answered` = réponses abouties (0 compris), dénominateur durable : part sans résultat = `zero_results / answered`. « En attente » (`searches - answered - failed`) : ni 0 ni échec. Lignes antérieures à 004 : `answered = NULL` (inconnu), volumes affichés, part sans résultat calculée sans elles et signalée (`unknownDays`, « — »). Aucun chiffre historique inventé ni transformé.
+- Frontend : `Admin.tsx` (E4 `/admin`), lien « Admin » dans l'en-tête seulement si `GET /api/me` → `isAdmin` pour le compte affiché (confort, pas un contrôle). `/admin` direct : anonyme → aucun appel ; compte ordinaire → 403 serveur, aucune donnée ; vue remontée à chaque changement d'identité. HTML sémantique (`dl`, `ol`, `table`, `section`), tokens existants, responsive clair/sombre, aucune dépendance.
+- Docs : `openapi.yaml` (route + schémas `Stats`), `DATA.md`, `TESTING.md`, `GLOSSARY.md`, `UXUI_DESIGN_SYSTEM.md` (E4).
+
+**Préservé** : comptage à la validation, idempotence, deux phases, propriétaire du reçu (lots 1 et 2) : même transaction et même verrou ; seule l'instruction du résultat change (jour du reçu, `answered`). Tests lots 1 et 2 inchangés.
+
+**Contrôle ciblé Claude (22/12/2026)**
+
+| Contrôle | Résultat |
+|---|---|
+| `pytest api/tests` (hors ligne) | **131 réussis**, 35 ignorés (`test_db.py` : pas de `TEST_DATABASE_URL`) |
+| `npm run build` (tsc + Vite) | **Réussi** |
+| `test_db.py` lot 3 (migration 004, jour de soumission, référence SQL, 403) | **Non exécuté** : aucune base DEV dans la session ; migration 004 non appliquée |
+| `npm run test:admin` (5 scénarios + captures) | **Non exécuté** : node refusé par les permissions de la session |
+| `test:auth`, `test:session`, `compare.mjs`, `verify.mjs` | Non rejoués (parcours anonymes et session inchangés ; l'en-tête change seulement pour un administrateur) |
+
+**Critères du ticket → preuve attendue (Codex)**
+- Chiffres = requêtes SQL de référence sur jeu fictif : `test_db.py::test_admin_stats_match_reference_sql_without_individual_data`.
+- Aucun historique individuel ni `user_id` : même test + schéma `Stats` sans champ individuel.
+- Terme sensible ou sous le seuil absent du Top 10 mais compté : même test (`sida` ×6, `rare` ×4).
+- 401/403 sans données, rôle non injectable : `test_api.py` (routes protégées), `test_db.py::test_admin_stats_requires_admin_role_in_database`, `admin.test.mjs` 1-2.
+- R-ADM-01 : `test_result_is_attached_to_submission_day_and_answered_counted`, `test_migration_004_keeps_legacy_denominator_unknown`.
+- Responsive 1440/768/390 clair/sombre : `admin.test.mjs` 5 (captures non versionnées).
+
+**Limites et réserves lot 3**
+- Seuil 5 et liste sensible : propositions DEV non validées (Q2) ; filtrage par mots entiers (un terme sensible orthographié autrement passe). Les 200 premiers candidats seulement sont filtrés (largement suffisant pour un Top 10).
+- Jours antérieurs à 004 : part sans résultat inconnue (pas de reconstitution). Un résultat reçu plus d'un jour après sa soumission (reçu purgé) reste recompté (réserve lot 1 inchangée).
+- Ordre de déploiement : migration 004 avant le code du lot 3 (sinon 503 sur `POST /api/searches`). À intégrer au lot 4.
+- En-tête administrateur à moins de 390 px non vérifié.
+- Dépendance lot 2 : aucune modification du code lot 2 hors `main.tsx` (lien et vue) ; si la QA du lot 2 modifie `main.tsx`, `api/index.py` (`POST /api/searches`, `run`, `session`) ou `003_accounts.sql`, rejouer l'intégration et `test_db.py`.
+
+**Passation Codex** : QA sur le SHA du commit « feat(lot3) » que Dot crée sur `feature/wikiapp-lot3` : appliquer 001→004 sur branche Neon DEV/test, `test_db.py` avec `TEST_DATABASE_URL`, `npm run test:admin`, revue visuelle des 6 captures, parcours DEV avec un compte de test inséré dans `admin_users` par Dot (aucun compte créé par Claude).
+
+**Contrôle ciblé relayé par Dot, 22/12/2026 11h30 Paris** : Claude rapporte 131 tests API hors ligne et build réussis ; `npm run test:admin` exécuté par Dot : 5 scénarios Chrome simulés réussis (refus anonyme et compte ordinaire, admin autorisé, déconnexion, responsive 1440/768/390 clair/sombre). SQL DEV et parcours admin réel à vérifier par Codex ; aucune migration 004 appliquée ni rôle admin réel affecté.

@@ -19,7 +19,7 @@ from api.tests.tokens import bearer, make_token
 URL = os.environ.get('TEST_DATABASE_URL')
 pytestmark = pytest.mark.skipif(not URL, reason='TEST_DATABASE_URL absent : branche Neon DEV/test requise')
 TODAY = "(now() AT TIME ZONE 'UTC')::date"
-MIGRATIONS = ['001_init.sql', '002_pending_receipts.sql', '003_accounts.sql']
+MIGRATIONS = ['001_init.sql', '002_pending_receipts.sql', '003_accounts.sql', '004_answered_by_submission_day.sql']
 TABLES = ('event_receipts', 'search_daily', 'term_daily', 'click_daily', 'search_history', 'admin_users')
 A, B = bearer(make_token('user-a')), bearer(make_token('user-b'))
 
@@ -245,6 +245,73 @@ def test_role_comes_from_database_only(api):
     conn.execute("INSERT INTO admin_users (user_id) VALUES ('user-a')")
     assert client.get('/api/me', headers=A).json() == {'isAdmin': True}
     assert client.get('/api/me', headers=B).json() == {'isAdmin': False}
+
+
+def test_admin_stats_requires_admin_role_in_database(api):
+    client, conn = api
+    assert client.get('/api/admin/stats').status_code == 401
+    spoofed = A | {'X-Is-Admin': 'true', 'X-User-Id': 'admin'}
+    response = client.get('/api/admin/stats?isAdmin=true', headers=spoofed)
+    assert response.status_code == 403 and 'daily' not in response.text
+    conn.execute("INSERT INTO admin_users (user_id) VALUES ('user-a')")
+    assert client.get('/api/admin/stats', headers=A).status_code == 200
+    assert client.get('/api/admin/stats', headers=B).status_code == 403
+
+
+# --- Lot 3 : réserve R-ADM-01 (dénominateur, jour de soumission) et tableau de bord.
+
+def test_result_is_attached_to_submission_day_and_answered_counted(api):
+    client, conn = api
+    pending = submit(client, 'Mercure', {}, results='pending')
+    # Soumission la veille (UTC), résultat reçu aujourd'hui : simulé en reculant le jour du reçu.
+    conn.execute(f'UPDATE event_receipts SET day = {TODAY} - 1')
+    conn.execute(f'UPDATE search_daily SET day = {TODAY} - 1')
+    assert client.post('/api/searches', json=pending | {'results': 0}).status_code == 204
+    assert rows(conn, f'SELECT day = {TODAY} - 1, searches, zero_results, failed, answered FROM search_daily') == [(True, 1, 1, 0, 1)]
+    submit(client, 'Vénus', {}, results=4)
+    submit(client, 'Mars', {}, results=None)
+    submit(client, 'Pluton', {}, results='pending')  # jamais résolue
+    assert rows(conn, f'SELECT searches, zero_results, failed, answered FROM search_daily WHERE day = {TODAY}') == [(3, 0, 1, 1)]
+
+
+def test_migration_004_keeps_legacy_denominator_unknown(api):
+    client, conn = api
+    submit(client, 'Mercure', {}, results=0)
+    conn.execute('UPDATE search_daily SET answered = NULL')  # ligne antérieure à 004
+    submit(client, 'Vénus', {}, results=2)
+    assert rows(conn, 'SELECT searches, zero_results, answered FROM search_daily') == [(2, 1, None)]
+
+
+def test_admin_stats_match_reference_sql_without_individual_data(api):
+    client, conn = api
+    conn.execute("INSERT INTO admin_users (user_id) VALUES ('user-a')")
+    for i in range(6):
+        submit(client, 'Mercure', A if i % 2 else {}, results=3)
+    for query in ['zzzz'] * 5 + ['sida'] * 6 + ['rare'] * 4:
+        submit(client, query, {}, results=0)
+    submit(client, 'Pluton', {}, results='pending')
+    submit(client, 'Mars', B, results=None)
+    for i in range(5):
+        client.post('/api/clicks', json={'event_id': str(uuid.uuid4()), 'title': 'Mercure (planète)', 'source': 'result'})
+    # Jour antérieur à 004 (dénominateur inconnu) et jour hors période.
+    conn.execute(f"INSERT INTO search_daily VALUES ({TODAY} - 3, false, 7, 2, 0, NULL), ({TODAY} - 40, false, 9, 0, 0, 9)")
+    body = client.get('/api/admin/stats?days=30', headers=A).json()
+    totals = body['totals']
+    [(searches, signed, zero, failed, answered)] = rows(conn, f'''
+        SELECT sum(searches), sum(searches) FILTER (WHERE signed_in), sum(zero_results) FILTER (WHERE answered IS NOT NULL),
+               sum(failed), sum(answered) FROM search_daily WHERE day > {TODAY} - 30''')
+    assert (totals['searches'], totals['signedIn'], totals['anonymous']) == (searches, signed, searches - signed) == (30, 4, 26)
+    assert (totals['zeroResults'], totals['answered'], totals['failed']) == (zero, answered, failed) == (15, 21, 1)
+    assert totals['zeroResultRate'] == 15 / 21 and totals['pending'] == 1 and totals['unknownDays'] == 1
+    assert totals['previousSearches'] == 9 and len(body['daily']) == 30 and body['minCount'] == 5  # J-40 : période précédente
+    [(today,)] = rows(conn, f'SELECT {TODAY}::text')
+    assert body['daily'][-1] == {'day': today, 'searches': 23, 'signedIn': 4, 'anonymous': 19,
+                                 'zeroResults': 15, 'failed': 1, 'answered': 21, 'pending': 1}
+    assert body['daily'][-4]['answered'] is None and body['daily'][-4]['pending'] is None
+    # Sensible (sida) et rare (4 < 5) absents du Top 10, mais comptés dans les volumes ci-dessus.
+    assert body['topTerms'] == [{'label': 'mercure', 'count': 6}, {'label': 'zzzz', 'count': 5}]
+    assert body['topArticles'] == [{'label': 'Mercure (planète)', 'count': 5}]
+    assert 'user-' not in str(body) and 'user_id' not in str(body)
 
 
 def test_history_injection_is_stored_as_text(api):

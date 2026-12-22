@@ -10,6 +10,7 @@
     "test:browser": "node verify.mjs",
     "test:auth": "node auth.test.mjs",
     "test:session": "node session.test.mjs",
+    "test:admin": "node admin.test.mjs",
     "test:compare": "node compare.mjs"
   },
   "dependencies": {

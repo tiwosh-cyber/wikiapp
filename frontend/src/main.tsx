@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, KeyboardEvent } from 'react'
+import type { FormEvent, KeyboardEvent, MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { countClick, countSearch } from './api'
+import { call, countClick, countSearch } from './api'
 import { Account } from './Account'
+import { Admin } from './Admin'
 import { auth, authToken, currentUser, forgetToken } from './auth'
 import type { User } from './auth'
 import { AuthDialog } from './AuthDialog'
@@ -82,7 +83,7 @@ function App() {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const focusResults = useRef(false)
-  // Trois vues sans routeur (plan §3) ; /admin arrive au lot 3.
+  // Trois vues sans routeur (plan §3) : /, /compte, /admin.
   const [path, setPath] = useState(() => location.pathname)
   // undefined : session en cours de lecture (chargement, retour d'onglet) ; false : lecture en échec (état
   // inconnu, données privées masquées) ; null : anonyme confirmé par une réponse saine ; User : connecté.
@@ -103,6 +104,13 @@ function App() {
   function navigate(to: string) {
     if (location.pathname !== to) history.pushState(null, '', to)
     setPath(to)
+  }
+
+  // Lien interne : navigation sans rechargement, sauf ouverture dans un nouvel onglet (touches de modification).
+  const go = (to: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    navigate(to)
   }
 
   // Issue de session (compte, anonyme confirmé, ou échec `false`) : remplace toute lecture en cours et
@@ -128,6 +136,17 @@ function App() {
       next => { if (reading.current === read) settle(next) },
       () => { if (reading.current === read) settle(false) })
   }
+
+  // Lien « Admin » affiché seulement si /me le confirme pour le compte affiché ; simple confort,
+  // l'API reste seule juge (401/403 sur /api/admin/stats).
+  const [isAdmin, setIsAdmin] = useState(false)
+  useEffect(() => {
+    setIsAdmin(false)
+    if (!user) return
+    let current = true
+    call<{ isAdmin: boolean } | undefined>('me').then(me => { if (current) setIsAdmin(me?.isAdmin === true) }, () => {})
+    return () => { current = false }
+  }, [user])
 
   useEffect(() => {
     if (!auth) return
@@ -287,14 +306,11 @@ function App() {
           closeSuggestions()
           requestAnimationFrame(() => input.current?.focus())
         }}><span className="monogram" aria-hidden="true">W</span>WikiApp</a>
-        <div className="commands">
+        <div className={user && isAdmin ? 'commands compact' : 'commands'}>
           <button type="button" className="icon-button" aria-label={dark ? 'Activer le thème clair' : 'Activer le thème sombre'} onClick={toggleTheme}><Icon name={dark ? 'sun' : 'moon'} /></button>
+          {user && isAdmin && <a className="sign-in" href="/admin" aria-current={path === '/admin' ? 'page' : undefined} onClick={go('/admin')}>Admin</a>}
           {user === undefined ? null : user
-            ? <a className="sign-in" href="/compte" aria-current={path === '/compte' ? 'page' : undefined} onClick={event => {
-              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-              event.preventDefault()
-              navigate('/compte')
-            }}><Icon name="person" />Mon espace</a>
+            ? <a className="sign-in" href="/compte" aria-current={path === '/compte' ? 'page' : undefined} onClick={go('/compte')}><Icon name="person" />Mon espace</a>
             : user === false
               ? <button type="button" className="sign-in" onClick={revalidate}><Icon name="person" />Session indisponible · Vérifier</button>
               : <button type="button" className="sign-in" onClick={() => dialog.current?.showModal()}><Icon name="person" />Connexion</button>}
@@ -302,7 +318,10 @@ function App() {
       </div>
     </header>
 
-    {path === '/compte' ? <main>
+    {path === '/admin' ? <main>
+      {/* Remonté à chaque changement d'identité : aucune donnée d'un compte précédent ne reste affichée. */}
+      <Admin key={user ? user.id : String(user)} user={user} />
+    </main> : path === '/compte' ? <main>
       {/* Remonté à chaque changement d'identité : état et réponses en vol du compte précédent abandonnés. */}
       <Account key={user ? user.id : String(user)} user={user} onSignIn={() => dialog.current?.showModal()} onRetry={revalidate} onSignOut={() => void signOut()} onRelaunch={term => {
         // Hypothèse DEV Q3 : relancer depuis l'historique est une nouvelle recherche soumise (comptée et ajoutée).

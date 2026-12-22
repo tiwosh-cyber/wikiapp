@@ -28,3 +28,5 @@ Termes métier issus des décisions de Pierre du 21 et 22/12/2026 ([START_HERE.m
 | Top 10 des mots-clés | Classement des termes les plus recherchés, hors termes sensibles et rares. | — | — |
 | Top 10 des articles cliqués | Classement des articles les plus ouverts depuis WikiApp, toutes sources confondues. *Agrégation par source non confirmée.* | — | — |
 | Terme sensible / terme rare | Terme exclu des classements. *Définition et seuil non confirmés (Q2).* | — | — |
+| Réponse aboutie | Recherche soumise dont Wikipédia a répondu (0 résultat compris). Dénominateur de la part « sans résultat », rattachée au jour UTC de la soumission (lot 3, voir [DATA.md](DATA.md)). | Recherche sans résultat. / Recherche en échec. | — |
+| Recherche en attente | Recherche soumise dont le résultat n'est jamais arrivé (page fermée avant la réponse). Comptée dans le volume, ni sans résultat ni en échec. | — | — |

@@ -2,6 +2,12 @@ import { authToken, cachedToken } from './auth'
 
 export type ClickSource = 'result' | 'suggestion' | 'on_this_day'
 export type HistoryItem = { id: number; query: string; createdAt: string }
+type Day = { day: string; searches: number; signedIn: number; anonymous: number; zeroResults: number; failed: number; answered: number | null; pending: number | null }
+type Ranked = { label: string; count: number }[]
+export type Stats = {
+  days: number; minCount: number; daily: Day[]; topTerms: Ranked; topArticles: Ranked
+  totals: { searches: number; signedIn: number; anonymous: number; failed: number; previousSearches: number; answered: number; zeroResults: number; pending: number; zeroResultRate: number | null; unknownDays: number }
+}
 
 const bearer = (token: string | null): Record<string, string> => token ? { Authorization: `Bearer ${token}` } : {}
 

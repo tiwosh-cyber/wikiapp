@@ -69,3 +69,11 @@ Le test réécrit les quatre PNG de [preuve](../design-preview/evidence/) : ne p
 La connexion présente une boîte d’information et conserve la recherche quand on la ferme. L’historique, les compteurs, les statistiques et les écrans de compte relèvent des lots suivants.
 
 Les suggestions, résultats et cartes utilisent les réponses publiques de Wikipédia en français sans intermédiaire. Les résultats présentent jusqu’à douze articles. Les captures sont prises sur Chromium avec des dimensions mobiles émulées. Le flux Wikifeeds est en dépréciation progressive et son adaptateur est isolé. En cas d’indisponibilité des cartes, la section disparaît. Les crédits mènent aux fiches des fichiers quand une miniature est affichée. [API REST MediaWiki](https://www.mediawiki.org/wiki/API:REST_API/Reference) · [Wikifeeds](https://www.mediawiki.org/wiki/Wikifeeds_API)
+
+### E4 — tableau de bord administrateur (lot 3, à valider par Pierre)
+
+Sans maquette ; aucun nouveau token, aucune dépendance. Réutilise `section-head`, les surfaces et bordures des cartes, `result-status`, `sign-in` et les couleurs existantes (barres de volume en `--accent`), en clair et en sombre.
+
+- Lien « Admin » dans l’en-tête, à gauche de « Mon espace », seulement si `GET /api/me` renvoie `isAdmin` pour le compte affiché. Sous 650 px, l’en-tête administrateur est resserré (icône de « Mon espace » masquée) ; les autres états de l’en-tête sont inchangés.
+- Quatre chiffres (`dl`) : recherches, évolution vs période précédente, part sans résultat, connectés / anonymes ; notes de calcul (`ul`) ; deux Top 10 (`ol`) côte à côte, empilés sous 650 px ; volume par jour en `table` avec barre proportionnelle (masquée sous 650 px, défilement horizontal du seul tableau si nécessaire).
+- Captures : `npm run test:admin` (1440/768/390, clair et sombre, dans `frontend/test-results/admin/`, non versionnées).

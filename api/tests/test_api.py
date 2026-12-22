@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api.auth
-from api.index import app, normalize_term, term_eligible
+from api.index import app, displayable, normalize_term, rank_threshold, term_eligible, top10
 from api.tests.tokens import OTHER_KEY, bearer, jwks, make_token
 
 client = TestClient(app)
@@ -71,7 +71,8 @@ def test_token_on_search_is_401_without_anonymous_fallback():
 
 # --- Lot 2 : sessions (JWKS de test Ed25519 générés, voir conftest.py ; aucun réseau, aucune base).
 
-PROTECTED = [('get', '/api/me'), ('get', '/api/history'), ('delete', '/api/history'), ('delete', '/api/history/1')]
+PROTECTED = [('get', '/api/me'), ('get', '/api/history'), ('delete', '/api/history'), ('delete', '/api/history/1'),
+             ('get', '/api/admin/stats')]
 BAD_TOKENS = {
     'expiré': make_token(exp=int(time.time()) - 10),
     'mal signé': make_token(key=OTHER_KEY),
@@ -159,3 +160,35 @@ def test_normalize_term():
 ])
 def test_term_eligible(term, eligible):
     assert term_eligible(term) is eligible
+
+
+# --- Lot 3 : tableau de bord administrateur.
+
+@pytest.mark.parametrize('days', ['0', '366', 'abc', '-1'])
+def test_invalid_stats_period_is_422(days):
+    assert client.get(f'/api/admin/stats?days={days}', headers=bearer(make_token())).status_code == 422
+
+
+def test_invalid_period_without_session_is_still_401():
+    assert client.get('/api/admin/stats?days=abc').status_code == 401
+
+
+@pytest.mark.parametrize('label, shown', [
+    ('Mercure (planète)', True), ('Révolution française', True), ('Transport', True),
+    ('jean@example.org', False), ('SIDA', False), ('dépression nerveuse', False), ('Religion', False),
+])
+def test_displayable(label, shown):
+    assert displayable(label) is shown
+
+
+def test_sensitive_terms_and_threshold_are_configurable(monkeypatch):
+    monkeypatch.setenv('STATS_SENSITIVE_TERMS', 'Mercure, Vénus')
+    assert not displayable('mercure (planète)') and not displayable('VÉNUS') and displayable('Mars')
+    assert top10([('mercure', 9), ('mars', 7)] + [(f'terme {i}', 6) for i in range(12)])[:2] == [
+        {'label': 'mars', 'count': 7}, {'label': 'terme 0', 'count': 6}]
+    assert len(top10([(f'terme {i}', 6) for i in range(12)])) == 10
+    monkeypatch.delenv('STATS_MIN_COUNT', raising=False)
+    assert rank_threshold() == 5
+    for value, expected in [('8', 8), ('0', 1), ('x', 5)]:
+        monkeypatch.setenv('STATS_MIN_COUNT', value)
+        assert rank_threshold() == expected

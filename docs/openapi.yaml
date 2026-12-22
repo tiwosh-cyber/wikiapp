@@ -1,9 +1,10 @@
 openapi: 3.2.0
 info:
   title: WikiApp API
-  version: 0.2.0-lot2-dev
+  version: 0.3.0-lot3-dev
   description: >
-    Routes réellement implémentées (api/index.py) : lot 1 (compteurs) et lot 2 en cours (session, historique).
+    Routes réellement implémentées (api/index.py) : lot 1 (compteurs), lot 2 (session, historique) et lot 3 en cours
+    (tableau de bord administrateur).
     Le Bearer est un JWT Neon Auth vérifié côté serveur (EdDSA, JWKS, exp, iss, sub) ; l'identité et le rôle
     ne viennent jamais du corps ni d'un en-tête libre. Erreurs de validation au format FastAPI (422).
 servers:
@@ -87,6 +88,8 @@ paths:
         seulement 0 résultat ou échec. Si l'envoi « pending » s'est perdu, le résultat compte l'ensemble.
         L'ordre d'arrivée est indifférent ; retransmissions et envois concurrents ne comptent qu'une fois.
         Une soumission restée « pending » compte dans `searches` mais ni comme 0 résultat ni comme échec.
+        Lot 3 : le résultat (abouti, 0 résultat ou échec) est rattaché au jour UTC de soumission porté par le
+        reçu, même s'il arrive après minuit ; une réponse aboutie (0 compris) incrémente `answered`.
         Envoyé aussi si une soumission plus récente ou « Effacer » a annulé l'affichage ; jamais à la frappe
         ni sur « Réessayer » (hypothèse DEV Q3). Idempotence tant que le reçu est conservé (purge des
         reçus de plus d'un jour ; le reçu ne contient que event_id, date, un booléen « résolu » et, pour un
@@ -118,6 +121,33 @@ paths:
         '204': { description: Compté, ou retransmission ignorée }
         '422': { description: Corps invalide }
         '503': { description: Base de données indisponible }
+  /api/admin/stats:
+    get:
+      summary: Statistiques agrégées (administrateur)
+      description: >
+        Rôle lu dans admin_users à chaque appel (jamais depuis le jeton, le corps ou un en-tête libre).
+        Agrégats seulement : aucun historique individuel, aucun user_id. Période : les `days` derniers jours
+        UTC, aujourd'hui compris. Part « sans résultat » = zeroResults / answered, calculée sur les seuls jours
+        où `answered` est connu ; les jours antérieurs à la migration 004 ont `answered: null` (comptés dans
+        unknownDays). Top 10 : termes et titres vus au moins `minCount` fois sur la période (STATS_MIN_COUNT,
+        défaut 5, proposition DEV Q2) et hors liste sensible (SENSITIVE + STATS_SENSITIVE_TERMS) ; ils restent
+        comptés dans les volumes.
+      security: [{ neonAuth: [] }]
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 365, default: 30 }
+      responses:
+        '200':
+          description: Statistiques de la période
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stats' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Compte authentifié non administrateur ; aucune donnée dans le corps }
+        '422': { description: Période invalide }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     neonAuth:
@@ -150,6 +180,54 @@ components:
             - { type: string, const: pending, description: Envoi à la validation, avant la réponse Wikipédia }
             - { type: integer, minimum: 0, maximum: 10000, description: Nombre de résultats Wikipédia }
             - { type: 'null', description: L'appel Wikipédia a échoué }
+    Ranked:
+      type: array
+      maxItems: 10
+      items:
+        type: object
+        additionalProperties: false
+        required: [label, count]
+        properties:
+          label: { type: string, description: Terme normalisé ou titre d'article }
+          count: { type: integer, minimum: 1 }
+    StatsDay:
+      type: object
+      additionalProperties: false
+      required: [day, searches, signedIn, anonymous, zeroResults, failed, answered, pending]
+      properties:
+        day: { type: string, format: date }
+        searches: { type: integer, minimum: 0 }
+        signedIn: { type: integer, minimum: 0 }
+        anonymous: { type: integer, minimum: 0 }
+        zeroResults: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        answered: { type: [integer, 'null'], minimum: 0, description: Réponses abouties ; null si inconnu (avant 004) }
+        pending: { type: [integer, 'null'], minimum: 0, description: Soumissions sans résultat connu ; null si inconnu }
+    Stats:
+      type: object
+      additionalProperties: false
+      required: [days, minCount, daily, totals, topTerms, topArticles]
+      properties:
+        days: { type: integer }
+        minCount: { type: integer, minimum: 1 }
+        daily: { type: array, items: { $ref: '#/components/schemas/StatsDay' } }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [searches, signedIn, anonymous, failed, previousSearches, answered, zeroResults, pending, zeroResultRate, unknownDays]
+          properties:
+            searches: { type: integer }
+            signedIn: { type: integer }
+            anonymous: { type: integer }
+            failed: { type: integer }
+            previousSearches: { type: integer, description: Recherches de la période précédente de même durée (évolution) }
+            answered: { type: integer, description: Jours connus seulement }
+            zeroResults: { type: integer, description: Jours connus seulement }
+            pending: { type: integer, description: Jours connus seulement }
+            zeroResultRate: { type: [number, 'null'], description: zeroResults / answered ; null si answered = 0 }
+            unknownDays: { type: integer, description: Jours de la période au dénominateur inconnu }
+        topTerms: { $ref: '#/components/schemas/Ranked' }
+        topArticles: { $ref: '#/components/schemas/Ranked' }
     Click:
       type: object
       additionalProperties: false

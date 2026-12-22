@@ -128,6 +128,30 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
 .history h4 { font-size: 17px; font-weight: 620; }
 .history time { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
 
+/* Lot 3 : tableau de bord administrateur (E4), mêmes tokens et composants que l'accueil et l'espace personnel. */
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.figures > div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 19px; }
+.figures dt { color: var(--muted); font-size: 14px; font-weight: 620; }
+.figures dd { margin: 6px 0 0; font-size: clamp(23px, 3vw, 31px); font-weight: 720; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.figures dd.hint { margin-top: 4px; color: var(--muted); font-size: 13px; font-weight: 400; letter-spacing: 0; }
+.notes { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.rankings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; margin-top: 32px; }
+.account section > h3 { margin: 32px 0 10px; }
+.rankings section > h3 { margin-top: 0; }
+.ranking { margin: 0; padding-left: 26px; }
+.ranking li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ranking li::marker { color: var(--muted); font-size: 14px; }
+.ranking li > span:first-child { overflow-wrap: anywhere; }
+.ranking li > span:last-child { float: right; margin-left: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.table-scroll { overflow-x: auto; }
+.daily { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.daily th, .daily td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.daily th:first-child { text-align: left; font-weight: 620; }
+.daily thead th { color: var(--muted); font-weight: 620; }
+.daily td:nth-child(2) { width: 40%; text-align: left; }
+.bar-value { display: inline-block; min-width: 3ch; margin-right: 8px; text-align: right; }
+.volume { display: inline-block; vertical-align: middle; max-width: calc(100% - 5ch); block-size: 8px; border-radius: 4px; background: var(--accent); }
+
 @media (max-width: 650px) {
   .shell { width: calc(100% - 36px); }
   .bar-inner { min-height: 60px; }
@@ -145,6 +169,18 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
   .section-head { padding-block: 13px 16px; }
   .section-head time { font-size: 12px; }
   .results .media { flex-basis: 84px; height: 72px; }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .figures > div { padding: 13px 15px; }
+  .rankings { grid-template-columns: 1fr; }
+  .daily td:nth-child(2) { width: auto; }
+  .volume { display: none; }
+  /* En-tête administrateur (lien Admin en plus) : resserré pour tenir à 390 px ; autres états inchangés. */
+  .compact { gap: 6px; }
+  .compact .sign-in { padding-inline: 10px; }
+  .compact .sign-in svg { display: none; }
+}
+@media (min-width: 651px) and (max-width: 900px) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 350px) {
   .search-label { padding-left: 3px; }

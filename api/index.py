@@ -2,11 +2,12 @@
 import os
 import re
 import unicodedata
+from datetime import timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException, Path
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from api.auth import user_id
@@ -102,7 +103,16 @@ def post_search(body: Search, authorization: Annotated[str | None, Header()] = N
     signed_in = uid is not None
     pending = body.results == 'pending'
     statements = [(upsert, (signed_in, 1, 0, 0))]
-    outcome = [] if pending or body.results else [(upsert, (signed_in, 0, int(body.results == 0), int(body.results is None)))]
+    # Lot 3 (R-ADM-01) : le résultat s'ajoute au jour UTC de soumission porté par le reçu (même s'il arrive après
+    # minuit) ; `answered` = réponses abouties, dénominateur de la part « sans résultat ». Le reçu est déjà écrit
+    # par `record` dans la même transaction, avant cette instruction.
+    outcome = [] if pending else [(
+        'INSERT INTO search_daily (day, signed_in, searches, zero_results, failed, answered) '
+        'SELECT day, %s, 0, %s, %s, %s FROM event_receipts WHERE event_id = %s '
+        'ON CONFLICT (day, signed_in) DO UPDATE SET zero_results = search_daily.zero_results + EXCLUDED.zero_results, '
+        'failed = search_daily.failed + EXCLUDED.failed, answered = search_daily.answered + EXCLUDED.answered',
+        (signed_in, int(body.results == 0), int(body.results is None), int(body.results is not None), body.event_id),
+    )]
     if uid:
         # Appliqué avec la première phase reçue (même event_id) : une seule entrée, retransmissions ignorées.
         statements.append(('INSERT INTO search_history (user_id, query) VALUES (%s, %s)', (uid, body.query)))
@@ -173,3 +183,93 @@ def delete_entry(entry_id: Annotated[int, Path(ge=1, le=2**63 - 1)], uid: Sessio
 @app.delete('/api/history', status_code=204)
 def clear_history(uid: Session):
     run('DELETE FROM search_history WHERE user_id = %s', (uid,))
+
+
+# --- Lot 3 : tableau de bord administrateur. Agrégats seulement : ni historique individuel, ni user_id.
+
+# Proposition DEV non validée (Q2), à relire par Pierre. Un terme ou un titre contenant l'un de ces mots est exclu
+# des Top 10 (il reste compté dans les volumes). Complétable sans code par STATS_SENSITIVE_TERMS (mots séparés par
+# des virgules). Prudence : on préfère exclure à tort un terme anodin qu'afficher une donnée sensible.
+SENSITIVE = frozenset(normalize_term(w) for w in (
+    'sexe sexuel sexuelle sexualité porno pornographie viol inceste pédophilie prostitution '
+    'suicide avortement ivg vih sida cancer maladie dépression handicap psychiatrie overdose drogue '
+    'homosexuel homosexuelle homosexualité gay lesbienne bisexuel transgenre trans '
+    'religion musulman musulmane juif juive chrétien chrétienne athée '
+    'adresse téléphone salaire dette casier condamnation plainte'
+).split())
+
+
+def rank_threshold() -> int:
+    # Seuil de rareté (Q2, proposition DEV non validée : 5 occurrences sur la période), configurable par STATS_MIN_COUNT.
+    try:
+        return max(1, int(os.environ.get('STATS_MIN_COUNT', '5')))
+    except ValueError:
+        return 5
+
+
+def displayable(label: str) -> bool:
+    words = set(re.findall(r'\w+', normalize_term(label)))
+    extra = {normalize_term(w) for w in os.environ.get('STATS_SENSITIVE_TERMS', '').split(',') if w.strip()}
+    return term_eligible(normalize_term(label)) and not words & (SENSITIVE | extra)
+
+
+def top10(rows: list[tuple]) -> list[dict]:
+    return [{'label': label, 'count': count} for label, count in rows if displayable(label)][:10]
+
+
+@app.get('/api/admin/stats')
+def admin_stats(uid: Session, days: Annotated[int, Query(ge=1, le=365)] = 30):
+    # Autorisation côté serveur à chaque appel : rôle lu en base, 403 sans aucune donnée.
+    if not run('SELECT 1 FROM admin_users WHERE user_id = %s', (uid,))[0]:
+        raise HTTPException(403, 'Accès réservé aux administrateurs')
+    # Période : les `days` derniers jours UTC, aujourd'hui compris ; « évolution » = comparaison à la période précédente.
+    period = f'day > {TODAY} - %s::int AND day <= {TODAY}'
+    daily, _ = run(f'SELECT day, signed_in, searches, zero_results, failed, answered FROM search_daily WHERE {period}', (days,))
+    [(today, previous)], _ = run(f'SELECT {TODAY}, coalesce(sum(searches), 0) FROM search_daily '
+                                 f'WHERE day > {TODAY} - %s::int AND day <= {TODAY} - %s::int', (2 * days, days))
+    threshold = rank_threshold()
+    # shortcut: 200 candidats filtrés ensuite en Python ; filtrer en SQL si les exclusions vident un jour le Top 10.
+    ranking = 'SELECT {0}, sum(count) AS n FROM {1} WHERE ' + period + ' GROUP BY {0} HAVING sum(count) >= %s ORDER BY n DESC, {0} LIMIT 200'
+    terms, _ = run(ranking.format('term', 'term_daily'), (days, threshold))
+    titles, _ = run(ranking.format('title', 'click_daily'), (days, threshold))
+
+    by_day = {}
+    for day, signed_in, searches, zero, failed, answered in daily:
+        d = by_day.setdefault(day, {'signedIn': 0, 'anonymous': 0, 'zeroResults': 0, 'failed': 0, 'answered': 0})
+        d['signedIn' if signed_in else 'anonymous'] += searches
+        d['zeroResults'] += zero
+        d['failed'] += failed
+        # Inconnu si l'une des deux lignes du jour est antérieure à la migration 004.
+        d['answered'] = None if answered is None or d['answered'] is None else d['answered'] + answered
+    series = []
+    for offset in range(days - 1, -1, -1):
+        day = today - timedelta(days=offset)
+        d = by_day.get(day, {'signedIn': 0, 'anonymous': 0, 'zeroResults': 0, 'failed': 0, 'answered': 0})
+        searches = d['signedIn'] + d['anonymous']
+        known = d['answered'] is not None
+        series.append({'day': day.isoformat(), 'searches': searches, **d,
+                       # En attente : soumissions jamais résolues (onglet fermé avant la réponse) — ni 0 ni échec.
+                       'pending': searches - d['answered'] - d['failed'] if known else None})
+    measured = [d for d in series if d['answered'] is not None]
+    answered = sum(d['answered'] for d in measured)
+    zero = sum(d['zeroResults'] for d in measured)
+    return {
+        'days': days,
+        'minCount': threshold,
+        'daily': series,
+        'totals': {
+            'searches': sum(d['searches'] for d in series),
+            'signedIn': sum(d['signedIn'] for d in series),
+            'anonymous': sum(d['anonymous'] for d in series),
+            'failed': sum(d['failed'] for d in series),
+            'previousSearches': previous,
+            # Part « sans résultat » = 0 résultat / réponses abouties, sur les seuls jours où le dénominateur est connu.
+            'answered': answered,
+            'zeroResults': zero,
+            'pending': sum(d['pending'] for d in measured),
+            'zeroResultRate': zero / answered if answered else None,
+            'unknownDays': len(series) - len(measured),
+        },
+        'topTerms': top10(terms),
+        'topArticles': top10(titles),
+    }
