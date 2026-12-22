@@ -367,7 +367,7 @@ Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, l
 - Responsive 1440/768/390 clair/sombre : `admin.test.mjs` 5 (captures non versionnées).
 
 **Limites et réserves lot 3**
-- Seuil 5 et liste sensible : propositions DEV non validées (Q2) ; filtrage par mots entiers (un terme sensible orthographié autrement passe). Les 200 premiers candidats seulement sont filtrés (largement suffisant pour un Top 10).
+- Seuil 5 et liste sensible : propositions DEV non validées (Q2) ; filtrage par mots entiers (un terme sensible orthographié autrement passe).
 - Jours antérieurs à 004 : part sans résultat inconnue (pas de reconstitution). Un résultat reçu plus d'un jour après sa soumission (reçu purgé) reste recompté (réserve lot 1 inchangée).
 - Ordre de déploiement : migration 004 avant le code du lot 3 (sinon 503 sur `POST /api/searches`). À intégrer au lot 4.
 - En-tête administrateur à moins de 390 px non vérifié.
@@ -376,3 +376,11 @@ Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, l
 **Passation Codex** : QA sur le SHA du commit « feat(lot3) » que Dot crée sur `feature/wikiapp-lot3` : appliquer 001→004 sur branche Neon DEV/test, `test_db.py` avec `TEST_DATABASE_URL`, `npm run test:admin`, revue visuelle des 6 captures, parcours DEV avec un compte de test inséré dans `admin_users` par Dot (aucun compte créé par Claude).
 
 **Contrôle ciblé relayé par Dot, 22/12/2026 11h30 Paris** : Claude rapporte 131 tests API hors ligne et build réussis ; `npm run test:admin` exécuté par Dot : 5 scénarios Chrome simulés réussis (refus anonyme et compte ordinaire, admin autorisé, déconnexion, responsive 1440/768/390 clair/sombre). SQL DEV et parcours admin réel à vérifier par Codex ; aucune migration 004 appliquée ni rôle admin réel affecté.
+
+**Correction 1 après QA NO GO (`9f5f28b`, gravité moyenne), 22/12/2026** — `api/index.py` seul ; filtre de confidentialité, seuil, SQL des agrégats et frontend inchangés.
+- Défaut : `LIMIT 200` appliqué en SQL avant le filtre Python des libellés ; 200 libellés sensibles mieux classés vidaient les deux Top 10.
+- Correctif : classement lu par lots de 200 (`batches`, `LIMIT/OFFSET` sur l'ordre total `n DESC, libellé`, donc déterministe) ; `top10` consomme les lots à la demande et s'arrête dès 10 libellés admissibles (ou fin du classement). Volume lu borné par le nombre de libellés exclus devant les 10 admissibles.
+- Tests : `test_api.py::test_top10_reads_batches_past_200_sensitive_labels` (hors ligne : 450 sensibles devant les admissibles, 3 lots lus puis arrêt) ; `test_db.py::test_admin_top10_survives_more_than_200_sensitive_labels` (reproduction QA : 201 « sida » ×20 devant un admissible ×5, termes et articles, via `GET /api/admin/stats`).
+- Contrôle : **non exécuté par Claude** (pytest/Python refusés par les permissions de la session). À lancer : `pytest api/tests/test_api.py` hors ligne ; `test_db.py` avec `TEST_DATABASE_URL` (Codex). Autres preuves réelles de la QA non rejouées (inchangées).
+
+Contrôle ciblé relayé par Dot : 132 tests API hors ligne réussis (2,02 s). QA réelle ciblée Codex à exécuter sur le correctif avant fusion.

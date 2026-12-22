@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api.auth
+import api.index as index
 from api.index import app, displayable, normalize_term, rank_threshold, term_eligible, top10
 from api.tests.tokens import OTHER_KEY, bearer, jwks, make_token
 
@@ -179,6 +180,21 @@ def test_invalid_period_without_session_is_still_401():
 ])
 def test_displayable(label, shown):
     assert displayable(label) is shown
+
+
+def test_top10_reads_batches_past_200_sensitive_labels(monkeypatch):
+    # NO GO QA lot 3 : 200 libellés sensibles mieux classés vidaient le Top 10 (LIMIT 200 avant filtrage).
+    ranking = [(f'sida {i:03}', 20) for i in range(450)] + [('mercure', 5)] + [(f'terme {i}', 5) for i in range(20)]
+    calls = []
+
+    def fake_run(sql, params):
+        *_, size, offset = params
+        calls.append(offset)
+        return ranking[offset:offset + size], 0
+    monkeypatch.setattr(index, 'run', fake_run)
+    top = top10(index.batches('SELECT', ()))
+    assert top[0] == {'label': 'mercure', 'count': 5} and len(top) == 10
+    assert calls == [0, 200, 400]  # arrêt dès 10 admissibles, sans lire tout le classement
 
 
 def test_sensitive_terms_and_threshold_are_configurable(monkeypatch):
