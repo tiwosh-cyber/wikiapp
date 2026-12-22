@@ -32,6 +32,7 @@ def test_health():
 
 @pytest.mark.parametrize('body', [
     search(query='a' * 300), search(query='😀' * 300), search(query='  Mercure  '), search(results=0), search(results=None),
+    search(results='pending'),
 ])
 def test_valid_search_reaches_database(body):
     # Validation passée ; sans DATABASE_URL la base est réellement indisponible.
@@ -46,6 +47,7 @@ def test_valid_click_reaches_database():
 @pytest.mark.parametrize('body', [
     search(query=''), search(query='   '), search(query='a' * 301), search(query='😀' * 301),
     search(results=-1), search(results='3'), search(results=True), search(results=10_001),
+    search(results='Pending'), search(results='done'), search(results=''),
     search(event_id='pas-un-uuid'), search(user_id='u1'), search(signed_in=True),
     {k: v for k, v in search().items() if k != 'results'},
     {k: v for k, v in search().items() if k != 'event_id'},
@@ -106,6 +108,13 @@ def test_valid_token_passes_auth_then_needs_database(method, path):
     # 503 : le jeton est accepté, puis la base est réellement absente (aucune base simulée).
     response = client.request(method, path, headers=bearer(make_token()), json=search() if method == 'post' else None)
     assert response.status_code == 503
+
+
+@pytest.mark.parametrize('results', ['pending', 0, None])
+def test_both_search_phases_check_the_token(results):
+    # Aucune phase (attente ou résultat) ne bascule en anonyme avec un jeton invalide.
+    assert client.post('/api/searches', json=search(results=results), headers=bearer(BAD_TOKENS['expiré'])).status_code == 401
+    assert client.post('/api/searches', json=search(results=results), headers=bearer(make_token())).status_code == 503
 
 
 def test_issuer_origin_is_accepted():

@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
     "test:browser": "node verify.mjs",
+    "test:auth": "node auth.test.mjs",
     "test:compare": "node compare.mjs"
   },
   "dependencies": {

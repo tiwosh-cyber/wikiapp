@@ -19,13 +19,40 @@ export async function currentUser(): Promise<User | null> {
   }
 }
 
-/** JWT court (15 min) à transmettre en Bearer ; jamais stocké par WikiApp. Le serveur le vérifie. */
+// JWT court gardé en mémoire seulement (ni localStorage ni cookie WikiApp), pour que la recherche connectée
+// parte sans attendre GET /token (onglet fermé aussitôt). `generation` change à chaque changement de compte :
+// un jeton demandé avant ce changement n'est ni mis en cache ni rendu.
+let cached: { token: string; exp: number } | null = null
+let generation = 0
+
+/** À appeler à la connexion et à la déconnexion (avant tout nouvel envoi) : oublie le jeton du compte précédent. */
+export function forgetToken() {
+  cached = null
+  generation++
+}
+
+function expiry(token: string): number {
+  try {
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000
+  } catch {
+    return 0 // illisible : jamais réutilisé depuis le cache
+  }
+}
+
+/** Jeton en cache s'il reste valable au moins 60 s (les deux phases d'une recherche), sinon null. */
+export const cachedToken = (now = Date.now()) => cached && cached.exp - now > 60_000 ? cached.token : null
+
+/** JWT court (15 min) à transmettre en Bearer ; jamais persisté par WikiApp. Le serveur le vérifie. */
 // `getJWTToken` n'existe pas sur createAuthClient() en 0.9.0 (interne) ; `token()` vient du plugin jwtClient préconfiguré (GET /token).
 export async function authToken(): Promise<string | null> {
-  if (!auth) return null
+  const hit = cachedToken()
+  if (hit || !auth) return hit
+  const asked = generation
   try {
     const { data } = await auth.token()
-    return data?.token ?? null
+    if (asked !== generation || !data?.token) return null
+    cached = { token: data.token, exp: expiry(data.token) }
+    return data.token
   } catch {
     return null
   }

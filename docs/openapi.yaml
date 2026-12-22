@@ -81,10 +81,20 @@ paths:
     post:
       summary: Compter une recherche soumise (anonyme ou connectée)
       description: >
-        Envoyée après la réponse Wikipédia à une soumission (Entrée ou Rechercher), jamais à la frappe
-        ni sur « Réessayer » (hypothèse DEV Q3). Un même event_id n'est compté qu'une fois.
-        Sans Authorization : agrégat anonyme. Avec un jeton valide : agrégat connecté et entrée d'historique
-        dans la même transaction. Jeton invalide : 401 sans aucune écriture (pas de bascule en anonyme).
+        Un événement par soumission (Entrée ou Rechercher), en deux envois portant le même event_id :
+        `results: "pending"` dès la validation (keepalive), qui compte la recherche et son terme, même si
+        l'onglet est fermé avant la réponse Wikipédia ; puis le résultat réel (entier ou null), qui ajoute
+        seulement 0 résultat ou échec. Si l'envoi « pending » s'est perdu, le résultat compte l'ensemble.
+        L'ordre d'arrivée est indifférent ; retransmissions et envois concurrents ne comptent qu'une fois.
+        Une soumission restée « pending » compte dans `searches` mais ni comme 0 résultat ni comme échec.
+        Envoyé aussi si une soumission plus récente ou « Effacer » a annulé l'affichage ; jamais à la frappe
+        ni sur « Réessayer » (hypothèse DEV Q3). Idempotence tant que le reçu est conservé (purge des
+        reçus de plus d'un jour ; le reçu ne contient que event_id, date, un booléen « résolu » et, pour un
+        envoi connecté, le `sub` vérifié ; null pour un envoi anonyme). Sans Authorization : agrégat anonyme.
+        Avec un jeton valide (lot 2) : agrégat connecté et une seule entrée d'historique, écrite avec la
+        première phase reçue. Un reçu n'est résolu que par le même propriétaire (même compte, ou anonyme
+        pour un reçu anonyme) ; sinon l'envoi est ignoré (204, rien n'est écrit). Jeton invalide, sur
+        l'une ou l'autre phase : 401 sans aucune écriture (pas de bascule en anonyme).
       security: [{}, { neonAuth: [] }]
       requestBody:
         required: true
@@ -92,7 +102,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/Search' }
       responses:
-        '204': { description: Comptée, ou retransmission ignorée }
+        '204': { description: Comptée, résultat ajouté, ou envoi ignoré (retransmission ou autre propriétaire) }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { description: Corps invalide }
         '503': { description: Base de données indisponible }
@@ -136,10 +146,10 @@ components:
         event_id: { type: string, format: uuid, description: Aléatoire, un par événement }
         query: { type: string, minLength: 1, maxLength: 300, description: Espaces de bord retirés avant contrôle }
         results:
-          type: [integer, 'null']
-          minimum: 0
-          maximum: 10000
-          description: Nombre de résultats Wikipédia ; null si l'appel Wikipédia a échoué
+          oneOf:
+            - { type: string, const: pending, description: Envoi à la validation, avant la réponse Wikipédia }
+            - { type: integer, minimum: 0, maximum: 10000, description: Nombre de résultats Wikipédia }
+            - { type: 'null', description: L'appel Wikipédia a échoué }
     Click:
       type: object
       additionalProperties: false

@@ -3,7 +3,7 @@ import type { FormEvent, KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { countClick, countSearch } from './api'
 import { Account } from './Account'
-import { auth, currentUser } from './auth'
+import { auth, authToken, currentUser, forgetToken } from './auth'
 import type { User } from './auth'
 import { AuthDialog } from './AuthDialog'
 import { mediaCredit, onThisDay, search } from './wikipedia'
@@ -88,7 +88,7 @@ function App() {
   useEffect(() => {
     const update = () => setPath(location.pathname)
     addEventListener('popstate', update)
-    if (auth) void currentUser().then(setUser)
+    if (auth) void currentUser().then(signedIn)
     if (resetToken) dialog.current?.showModal()
     return () => removeEventListener('popstate', update)
   }, [resetToken])
@@ -98,8 +98,29 @@ function App() {
     setPath(to)
   }
 
+  // Nouveau compte (ou session retrouvée) : jeton du compte précédent oublié, puis préchargé en mémoire.
+  function signedIn(next: User | null) {
+    forgetToken()
+    setUser(next)
+    if (next) void authToken()
+  }
+
+  // Connexion/déconnexion dans un autre onglet : au retour, le jeton en mémoire peut être celui du compte
+  // précédent. Oublié tout de suite (avant toute recherche), puis compte et historique resynchronisés si changés.
+  useEffect(() => {
+    if (!auth) return
+    const recheck = () => {
+      if (document.visibilityState !== 'visible') return
+      forgetToken()
+      void currentUser().then(next => setUser(prev => prev?.email === next?.email ? prev : next))
+    }
+    document.addEventListener('visibilitychange', recheck)
+    return () => document.removeEventListener('visibilitychange', recheck)
+  }, [])
+
   async function signOut() {
     // Le JWT déjà émis reste valide au plus 15 min côté serveur (pas de révocation Neon) : limite documentée.
+    forgetToken()
     try { await auth?.signOut() } catch { /* l'écran est vidé quoi qu'il arrive */ }
     setUser(null)
     navigate('/')
@@ -166,6 +187,18 @@ function App() {
     }
   }
 
+  // maxLength compte des unités UTF-16 (un emoji = 2) ; l'API limite à 300 points Unicode.
+  // Le texte n'est tronqué qu'au-delà de la limite, et le curseur reste en place.
+  function limit(field: HTMLInputElement) {
+    const chars = Array.from(field.value)
+    if (chars.length <= 300) return edit(field.value)
+    const caret = field.selectionStart ?? 300
+    edit(chars.slice(0, 300).join(''))
+    requestAnimationFrame(() => input.current?.setSelectionRange(caret, caret))
+  }
+
+  // R-STAT-01 : exactement un envoi par soumission, même si une soumission plus récente ou « Effacer »
+  // annule son affichage ; la requête Wikipédia n'est donc pas interrompue, seul l'affichage l'est.
   // Hypothèse DEV Q3 : « Réessayer » (retry) n'est pas une nouvelle recherche soumise.
   async function submit(event?: FormEvent, retry = false, term = query.trim()) {
     event?.preventDefault()
@@ -176,20 +209,16 @@ function App() {
       return
     }
     searchRequest.current?.abort()
-    const request = new AbortController()
-    searchRequest.current = request
+    const display = new AbortController()
+    searchRequest.current = display
     focusResults.current = true
+    // Compté dès la validation (onglet fermé avant Wikipédia : +1 quand même), résultat réel ensuite.
+    const report = retry ? undefined : countSearch(term, user !== null)
     setResults({ kind: 'loading', query: term })
-    try {
-      const articles = await search(term, 'page', request.signal)
-      if (request.signal.aborted) return
-      setResults({ kind: 'ready', query: term, articles })
-      if (!retry) countSearch(term, articles.length)
-    } catch {
-      if (request.signal.aborted) return
-      setResults({ kind: 'error', query: term })
-      if (!retry) countSearch(term, null)
-    }
+    const articles = await search(term, 'page', new AbortController().signal).catch(() => null)
+    report?.(articles?.length ?? null) // null : échec Wikipédia (Q6)
+    if (display.signal.aborted) return
+    setResults(articles ? { kind: 'ready', query: term, articles } : { kind: 'error', query: term })
   }
 
   function searchKeys(event: KeyboardEvent<HTMLFormElement>) {
@@ -257,8 +286,8 @@ function App() {
           }}>
           <div className="search-box">
             <label htmlFor="search-input" className="search-label"><Icon name="search" /><span className="sr-only">Rechercher sur Wikipédia</span></label>
-            <input id="search-input" ref={input} value={query} onChange={event => edit(event.target.value)} onFocus={() => setSuggesting(true)}
-              placeholder="Rechercher sur Wikipédia" autoComplete="off" maxLength={300} enterKeyHint="search" />
+            <input id="search-input" ref={input} value={query} onChange={event => limit(event.currentTarget)} onFocus={() => setSuggesting(true)}
+              placeholder="Rechercher sur Wikipédia" autoComplete="off" enterKeyHint="search" />
             {query && <button className="icon-button clear" type="button" aria-label="Effacer la recherche" onClick={() => { edit(''); input.current?.focus() }}><Icon name="x" /></button>}
             <button type="submit" className="primary">Rechercher</button>
           </div>
@@ -300,7 +329,7 @@ function App() {
       <span>Textes de <a href="https://fr.wikipedia.org/" target="_blank" rel="noreferrer">Wikipédia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noreferrer">CC BY-SA</a></span>
     </footer>
 
-    <AuthDialog dialog={dialog} resetToken={resetToken} onSignedIn={setUser} />
+    <AuthDialog dialog={dialog} resetToken={resetToken} onSignedIn={signedIn} />
   </>
 }
 

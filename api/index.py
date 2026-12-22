@@ -27,7 +27,8 @@ class Event(BaseModel):
 
 class Search(Event):
     query: Text300
-    results: Annotated[int, Field(strict=True, ge=0, le=10_000)] | None  # null : échec Wikipédia
+    # 'pending' : envoyé à la validation, avant la réponse Wikipédia ; null : échec Wikipédia.
+    results: Literal['pending'] | Annotated[int, Field(strict=True, ge=0, le=10_000)] | None
 
 
 class Click(Event):
@@ -43,20 +44,39 @@ def term_eligible(term: str) -> bool:
     return 0 < len(term) <= 300 and not PERSONAL.search(term)
 
 
-def record(event_id: UUID, statements: list[tuple[str, tuple]]) -> None:
-    """Applique les agrégats une seule fois par event_id, dans une transaction."""
+def record(event_id: UUID, statements: list[tuple[str, tuple]], outcome: list[tuple[str, tuple]] | tuple = (),
+           pending: bool = False, owner: str | None = None) -> None:
+    """Applique les agrégats une seule fois par event_id, dans une transaction.
+
+    pending : événement en attente de résultat (seuls `statements` sont appliqués).
+    Sinon, événement résolu : `statements` + `outcome` s'il est nouveau, `outcome` seul s'il était
+    en attente, rien s'il était déjà résolu — quel que soit l'ordre d'arrivée des deux envois.
+    owner : compte vérifié (None = anonyme). Un reçu en attente n'est résolu que par le même propriétaire ;
+    sinon rien n'est appliqué (ni mélange compte/anonyme, ni résolution par un autre compte).
+    """
     url = os.environ.get('DATABASE_URL')
     if not url:
         raise HTTPException(503, 'Base de données indisponible')
     try:
         # prepare_threshold=None : compatible avec le pooler Neon (PgBouncer, mode transaction).
         with psycopg.connect(url, connect_timeout=5, prepare_threshold=None) as conn:
-            new = conn.execute(
-                'INSERT INTO event_receipts (event_id) VALUES (%s) ON CONFLICT DO NOTHING', (event_id,)
-            ).rowcount
-            if new:
-                for sql, params in statements:
-                    conn.execute(sql, params)
+            if pending:
+                new = conn.execute(
+                    'INSERT INTO event_receipts (event_id, resolved, user_id) VALUES (%s, false, %s) ON CONFLICT DO NOTHING',
+                    (event_id, owner),
+                ).rowcount
+                todo = statements if new else []
+            else:
+                # Ligne verrouillée par ON CONFLICT : deux résolutions concurrentes ne s'appliquent qu'une fois.
+                # xmax = 0 : ligne insérée (événement inconnu) plutôt que passée de l'attente à résolue.
+                row = conn.execute(
+                    'INSERT INTO event_receipts (event_id, user_id) VALUES (%s, %s) ON CONFLICT (event_id) DO UPDATE SET resolved = true '
+                    'WHERE NOT event_receipts.resolved AND event_receipts.user_id IS NOT DISTINCT FROM EXCLUDED.user_id '
+                    'RETURNING xmax = 0', (event_id, owner)
+                ).fetchone()
+                todo = [] if row is None else [*(statements if row[0] else []), *outcome]
+            for sql, params in todo:
+                conn.execute(sql, params)
             # shortcut: purge à chaque événement, suffisant pour un petit MVP ; passer à une tâche planifiée si le volume grandit.
             conn.execute("DELETE FROM event_receipts WHERE received_at < now() - interval '1 day'")
     except psycopg.Error:
@@ -72,14 +92,19 @@ def health():
 def post_search(body: Search, authorization: Annotated[str | None, Header()] = None):
     # Lot 2 : tout en-tête Authorization doit être un jeton valide (401 sinon, pas de bascule en anonyme).
     uid = user_id(authorization) if authorization is not None else None
-    statements = [(
-        f'INSERT INTO search_daily (day, signed_in, searches, zero_results, failed) VALUES ({TODAY}, %s, 1, %s, %s) '
-        'ON CONFLICT (day, signed_in) DO UPDATE SET searches = search_daily.searches + 1, '
-        'zero_results = search_daily.zero_results + EXCLUDED.zero_results, failed = search_daily.failed + EXCLUDED.failed',
-        (uid is not None, int(body.results == 0), int(body.results is None)),
-    )]
+    # La soumission compte dès 'pending' ; le résultat (0 ou échec) s'ajoute à sa réception.
+    # Une soumission restée en attente (onglet fermé avant Wikipédia) n'est ni un 0 ni un échec.
+    upsert = (
+        f'INSERT INTO search_daily (day, signed_in, searches, zero_results, failed) VALUES ({TODAY}, %s, %s, %s, %s) '
+        'ON CONFLICT (day, signed_in) DO UPDATE SET searches = search_daily.searches + EXCLUDED.searches, '
+        'zero_results = search_daily.zero_results + EXCLUDED.zero_results, failed = search_daily.failed + EXCLUDED.failed'
+    )
+    signed_in = uid is not None
+    pending = body.results == 'pending'
+    statements = [(upsert, (signed_in, 1, 0, 0))]
+    outcome = [] if pending or body.results else [(upsert, (signed_in, 0, int(body.results == 0), int(body.results is None)))]
     if uid:
-        # Même transaction et même event_id que les agrégats : une retransmission n'ajoute pas d'entrée.
+        # Appliqué avec la première phase reçue (même event_id) : une seule entrée, retransmissions ignorées.
         statements.append(('INSERT INTO search_history (user_id, query) VALUES (%s, %s)', (uid, body.query)))
     term = normalize_term(body.query)
     if term_eligible(term):
@@ -88,7 +113,7 @@ def post_search(body: Search, authorization: Annotated[str | None, Header()] = N
             'ON CONFLICT (day, term) DO UPDATE SET count = term_daily.count + 1',
             (term,),
         ))
-    record(body.event_id, statements)
+    record(body.event_id, statements, outcome, pending, uid)
 
 
 @app.post('/api/clicks', status_code=204)

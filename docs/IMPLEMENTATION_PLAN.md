@@ -205,7 +205,7 @@ SHA, commandes et sorties (build, pytest, verify), captures 1440, 768 et 390 px 
 
 ## 11. Suivi du lot 1
 
-**Statut : implémenté en local, smoke Claude partiel, à contrôler par Codex.** Ticket : [#1](https://github.com/tiwosh-cyber/wikiapp/issues/1). Branche locale `feature/wikiapp-lot1`, non poussée. Commit de passation `284d9aa` ; SHA du lot : voir le commit « feat(lot1) » qui suit.
+**Statut : QA Codex NO GO sur `af5165c`, correction 1 livrée en local (voir fin de section), recontrôle Codex attendu.** Ticket : [#1](https://github.com/tiwosh-cyber/wikiapp/issues/1). Branche locale `feature/wikiapp-lot1`, non poussée. Commit de passation `284d9aa` ; SHA du lot : voir le commit « feat(lot1) » qui suit.
 
 **Livré**
 - `frontend/` : copie de l'aperçu + `src/api.ts` (envoi `fetch` `keepalive`, sans erreur visible) + `vite.config.ts` (proxy `/api` local). Envoi après la réponse à une soumission ; clics résultat, suggestion, carte du jour. `design-preview/` inchangé.
@@ -234,45 +234,86 @@ SHA, commandes et sorties (build, pytest, verify), captures 1440, 768 et 390 px 
 - Limitation de débit non codée : à traiter au lot 4 (pare-feu Vercel), sans IP persistante.
 - Modèle universel DESIGN.md importé à l’identique par Dot.
 
-## 12. Suivi du lot 2 (N+1)
+### Correction 1 — après QA Codex NO GO (22/12/2026, base `af5165c`)
 
-**Statut : N+1 en cours, base provisoire `af5165c`, périmètre indépendant de A1 implémenté en local, NON TESTÉ en exécution** (voir Résultats). Ticket [#2](https://github.com/tiwosh-cyber/wikiapp/issues/2). Branche `feature/wikiapp-lot2` (worktree `.worktrees/WikiApp-lot2`), non poussée. Suite après acceptation de N et rebasage par Dot.
+**Verdict Codex initial : NO GO.** Validé : 40 tests dont 5 SQL sur DEV, 2 migrations rejouées, 8 paires de captures identiques, parcours navigateur → Vite → FastAPI → Neon (5 deltas OK). **Bloquant** : deux soumissions rapprochées, la première réponse Wikipédia retardée, la seconde annulait la première avant `countSearch` → 1 seul événement, contraire à R-STAT-01 (+1 par validation). Mineurs : `maxLength` du champ (unités UTF-16) tronquait 300 emoji à 150 ; `openapi.yaml` déclarait `Authorization` comme paramètre ordinaire, ce qu'OpenAPI 3.2.0 ignore.
 
-**Livré (indépendant de A1)**
-- `api/auth.py` : vérification du Bearer JWT côté serveur (PyJWT, **EdDSA uniquement**, JWKS `NEON_AUTH_JWKS_URL` en cache, `exp`/`iss`/`sub` obligatoires, `aud` vérifiée si `NEON_AUTH_AUDIENCE` est définie). Émetteur accepté : `NEON_AUTH_BASE_URL` ou son origine (T-JWT). JWKS injoignable → 503 ; tout autre défaut → 401.
-- `api/index.py` : `POST /api/searches` avec jeton valide → agrégat `signed_in = true` + entrée d'historique dans la même transaction idempotente ; jeton invalide → 401 sans écriture. `GET /api/me` (`isAdmin` lu dans `admin_users`), `GET /api/history` (50 dernières, Q7), `DELETE /api/history/{id}` (404 si absente ou d'un autre compte), `DELETE /api/history`. L'identité vient uniquement du `sub` vérifié.
-- `api/migrations/002_accounts.sql` : `search_history`, `admin_users` (idempotente, non appliquée).
-- Frontend : `@neon/auth` 0.9.0 (SDK officiel, dépôt neondatabase/neon-pkgs). `auth.ts` (client créé seulement si `VITE_NEON_AUTH_URL` existe ; `auth.token()` → `data.token` à chaque appel, jamais stocké par WikiApp ; `getJWTToken` n'est pas exposé par `createAuthClient()` en 0.9.0, cf. Résultats), `AuthDialog.tsx` (connexion, inscription, mot de passe oublié, nouveau mot de passe via `?token=`, dans le `dialog` natif existant), `Account.tsx` (E3 `/compte` : liste, relancer, effacer une entrée, tout effacer avec confirmation native, déconnexion), en-tête « Mon espace » une fois connecté. Tokens de l'accueil uniquement. Sans variable DEV : message « connexion indisponible », recherche intacte, en-tête inchangé.
-- Tests : `api/tests/tokens.py` + `conftest.py` (paire Ed25519 générée, JWKS local sans réseau) ; `test_api.py` (refus 401 : sans jeton, expiré, mal signé, `iss` erroné, `alg: none`, HS256, sans `sub`/`exp`, schéma non Bearer ; audience ; JWKS injoignable 503 ; id invalide 422) ; `test_db.py` (isolation A/B, suppression inter-comptes 404 et ligne intacte, en-têtes `X-Is-Admin`/`X-User-Id` ignorés, `user_id` dans le corps 422, rôle lu en base, limite 50, idempotence de l'historique, injection stockée comme texte).
+**Correction (frontend + docs, API inchangée)**
+- `main.tsx` : la requête Wikipédia d'une soumission n'est plus interrompue ; seul son affichage est annulé. Chaque soumission envoie exactement un événement avec son vrai résultat (nombre réel ; `null` seulement en cas d'échec Wikipédia, Q6). « Réessayer » n'envoie toujours rien (Q3) ; l'`event_id` reste unique par soumission (déduplication serveur inchangée). Aucun changement visuel.
+- Champ : `maxLength` retiré, limite de 300 **points Unicode** (comme l'API) ; troncature seulement au-delà de la limite, curseur conservé.
+- `openapi.yaml` : déclaration `Authorization` retirée ; description du refus 401 sans écriture et de la fenêtre d'idempotence (reçus purgés après 1 jour). `DATA.md` et `TESTING.md` actualisés.
 
-**Bloqué par A1 (non implémenté volontairement)**
-- Google : bouton affiché **désactivé** (« bientôt disponible », `GOOGLE_ENABLED = false`). Aucun appel `signIn.social`, aucune connexion Google réelle.
-- Association de méthodes (F5, R-AUTH-04) : non codée. Une inscription avec une adresse existante affiche seulement « Connectez-vous avec votre méthode d'origine ». WikiApp n'appelle aucune liaison.
-- Conservation de la recherche à travers une redirection OAuth (`sessionStorage`) : inutile sans Google ; à faire avec lui. En e-mail, le dialogue ne quitte pas la page : saisie et résultats restent en place.
-
-**Procédure A1 / T-LINK proposée (à exécuter par Dot après accord de Pierre, branche DEV uniquement)**
-1. Sur la branche Neon DEV (jamais production), créer **un compte de test** e-mail/mot de passe avec une adresse de test fournie par Pierre (aucun compte réel ; l'envoi d'e-mail de vérification exige l'accord de Pierre).
-2. Avec un compte Google **de test** de la même adresse, tenter `signIn.social('google')` depuis `localhost` (le bouton reste désactivé dans l'UI : script ou réglage local temporaire, non commité).
-3. Observer : erreur `account_not_linked` (liaison implicite désactivée) ou session ouverte sur le même `user.id` (liaison implicite). Relever `neon_auth.account` pour l'utilisateur de test, sans publier de jeton ni d'e-mail.
-4. Supprimer les comptes de test. Consigner le résultat ici ; Pierre choisit (b) ou (c) si la liaison est implicite et non désactivable.
-
-**Dépendances avec la correction de N (lot 1, en cours dans une autre session)**
-- Fichiers communs modifiés : `api/index.py` (`post_search` : `signed_in` paramétré, ajout de l'insertion d'historique ; le 401 « tout jeton » du lot 1 devient « jeton invalide ») et `frontend/src/api.ts` (`countSearch` asynchrone pour joindre le jeton). `record()`, `event_receipts`, la normalisation et les règles Q3/Q6 ne sont pas modifiés. `main.tsx` : `submit` reçoit un terme facultatif (relance). Conflits possibles au rebasage si N touche ces fonctions : à vérifier par Dot.
-- `verify.mjs` et `compare.mjs` non modifiés.
-- **Réserve d'impact de la correction de N (non intégrée, à traiter seulement après GO de N)** : le lot 1 corrigé introduit un nouveau protocole (réception `pending` immédiate, puis réponse identique pour un même `event_id`) et une migration `002_pending_receipts`, en concurrence de numéro avec `002_accounts.sql` de ce lot. Lors de la mise à jour sur la base corrigée : renuméroter `002_accounts` (ex. `003_accounts`), et revoir `post_search` (historique écrit dans la même transaction que la réception, rejeu du même `event_id` sans doublon d'historique) ainsi que `test_db.py`. Rien de cela n'est anticipé ici.
-
-**Résultats (22/12/2026, session reprise après coupure)**
+**Contrôle ciblé (poste de Pierre, ports libres 5186/5187, serveurs arrêtés ensuite)**
 
 | Contrôle | Résultat |
 |---|---|
-| `npm run build`, `tsc` (session reprise) | **Non exécuté** alors (permissions) ; voir ligne « après correctif » |
-| `pytest api/tests` | **Non exécuté** (même raison) ; `test_db.py` exige `TEST_DATABASE_URL`, absent |
-| `compare.mjs`, `verify.mjs` | **Non exécutés** |
-| Installations | `npm ci` réussi ; `@neon/auth@0.9.0` ajouté à `package.json` et au verrou (installation interrompue par la coupure, à rejouer par `npm ci`) ; venv Python avec `pyjwt[crypto]==2.15.1` |
-| Retour Dot (22/12) | `npm ci` OK ; `npm run build` KO : TS2339 `src/auth.ts(25,25)`, `getJWTToken` absent. Cause vérifiée dans le SDK installé : `createAuthClient()` renvoie seulement l'adaptateur Better Auth (`dist/neon-auth.js`) ; `getJWTToken` n'existe que sur `createInternalNeonAuth` (interne), et l'exemple `auth.getJWTToken?.()` du README renverrait `undefined`. Correctif : `auth.token()` (plugin `jwtClient` préconfiguré par le SDK, `GET /token`, JWT EdDSA vérifié par JWKS côté FastAPI), conforme au §2. Aucun changement serveur. |
-| `npm run build` + `tsc` après correctif | **OK** (avertissements Rollup sur des commentaires de `zod`, sans effet) ; aucun motif de secret dans `dist/` |
-| `pytest api/tests/test_api.py` (JWT hors ligne) | **Non exécuté** : Python refusé par les permissions de cette session |
+| `npm run build` | Réussi |
+| `pytest api/tests` | 35 réussis, 5 ignorés (SQL DEV non relancés : API et migration inchangées depuis la QA Codex) |
+| `compare.mjs` | 8 paires identiques pixel par pixel |
+| `verify.mjs` | Réussi, dont la nouvelle régression déterministe (2 soumissions rapprochées → 2 événements distincts, annulation par « Effacer » comptée, « Réessayer » sans doublon) et 300 emoji acceptés |
+| Régression sur l'ancien code | Échoue comme attendu (1 événement au lieu de 2) |
 
-**Reste à tester (Codex / Dot)** : build et typecheck (notamment les types `requestPasswordReset` et `resetPassword` du client), pytest complet, `compare.mjs` (accueil déconnecté identique), `verify.mjs` (contrat `/api` sans jeton inchangé), `test_db.py` sur branche DEV, puis en DEV avec variables : T-JWT (claims et `iss` réels), inscription/connexion e-mail avec compte de test, réinitialisation (SMTP partagé DEV, accord requis), synchronisation entre deux navigateurs, 390/768/1440 px clair et sombre, clavier et focus du dialogue, `grep` de secrets dans `dist/`.
+Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, limitation de débit, montage Vercel (H1), WCAG. Recontrôle Codex attendu sur le nouveau SHA.
 
-**Réserves** : JWT valide jusqu'à 15 min après déconnexion (pas de révocation) ; message neutre pour une adresse inconnue (F4, hypothèse) ; relance depuis l'historique comptée comme recherche (Q3, hypothèse) ; `api/auth.py` pourrait être exposé comme fonction Vercel (H1, lot 4) ; si le jeton est indisponible côté client, la recherche part sans en-tête et compte en anonyme sans historique.
+### Correction 2 — après QA Codex NO GO n° 2 (22/12/2026, base `0636cff`)
+
+**Verdict Codex : NO GO.** Autres cas re-QA réussis. **Bloquant** : onglet fermé juste après la soumission, avant la réponse Wikipédia → 0 au lieu de +1 (l'envoi partait après la réponse).
+
+**Correction (API + frontend + migration additive DEV)**
+- Frontend (`api.ts`, `main.tsx`) : à la validation, envoi immédiat `results: "pending"` (keepalive, survit à la fermeture) ; à la réponse, envoi du résultat réel avec le **même** `event_id`. « Réessayer » n'envoie toujours rien (Q3) ; requête Wikipédia non interrompue et annulation d'affichage comptée (correction 1 conservée). Clics inchangés. Aucun changement visuel.
+- API (`POST /api/searches`) : `results` accepte `"pending"`. « pending » → +1 `searches` et terme, reçu non résolu. Résultat → `zero_results` / `failed` seulement si le reçu était en attente ; tout (recherche + terme + résultat) si « pending » s'est perdu ; rien s'il était déjà résolu. Ordre indifférent, retransmissions et concurrence sans doublon (`INSERT … ON CONFLICT … WHERE NOT resolved`, une transaction). Une soumission jamais résolue n'est ni un 0 ni un échec.
+- Migration `002_pending_receipts.sql` : colonne `event_receipts.resolved boolean NOT NULL DEFAULT true`, additive et idempotente. Aucun terme brut, IP ou identifiant de visiteur ajouté. **Non appliquée** (ni DEV ni production) dans cette session.
+- Distinction : fermeture avant la réponse Wikipédia → +1 (corrigé) ; réseau totalement coupé à la validation → l'envoi échoue, rien n'est compté (pas de file hors ligne au lot 1, inchangé).
+- `openapi.yaml`, `DATA.md`, `TESTING.md` actualisés.
+
+**Tests ajoutés** : `test_api.py` (`"pending"` accepté, autres chaînes refusées) ; `test_db.py` (pending seul, pending + résultat 3/0/null dans les deux ordres et résultat seul, concurrence, migration 002 rejouée) ; `verify.mjs` (paire pending/résultat par soumission, fermeture d'onglet avant Wikipédia → 1 envoi `pending`).
+
+**Contrôle ciblé : NON EXÉCUTÉ par Claude** (pytest, npm, gh refusés par les permissions de la session). Commandes à lancer : voir TESTING.md ; migration DEV puis `test_db.py` avec `TEST_DATABASE_URL`.
+
+**Réserves** : la part « sans résultat » du lot 3 doit exclure les soumissions jamais résolues, non comptées séparément (`searches - failed` les inclut) ; résultat reçu après minuit UTC compté sur le jour de réception ; un résultat arrivant plus d'un jour après son « pending » (reçu purgé) serait recompté (improbable : délai Wikipédia 9 s).
+
+**Contrôle ciblé relayé par Dot, 22/12/2026 09h48 Paris** : 39 tests API hors ligne réussis (`pytest api/tests/test_api.py`), compilation TypeScript + Vite réussie (`npm run build`). Migration DEV et scénario Chromium avec fermeture avant réponse à vérifier par Codex ; aucune preuve de ce dernier scénario à ce stade. Pas de push, merge ni production.
+
+**Lot 1 accepté** : QA Codex **GO avec réserves** ([#1](https://github.com/tiwosh-cyber/wikiapp/issues/1#issuecomment-7944211845)), fusion/push autorisés par Pierre, `main` = `9095c23`, ticket #1 fermé. Réserves reportées au lot 3 (voir §12, « Réserves lot 3 »).
+
+## 12. Suivi du lot 2 (N+1)
+
+**Statut : N+1 en cours, intégré localement sur le lot 1 accepté `9095c23`** (merge local `--no-commit` lancé par Dot sur le checkpoint `bb808fb`, 7 conflits résolus par Claude, merge non commité : Dot vérifie et commite). Ticket [#2](https://github.com/tiwosh-cyber/wikiapp/issues/2). Branche `feature/wikiapp-lot2` (worktree `.worktrees/WikiApp-lot2`), non poussée.
+
+**Livré (indépendant de A1)**
+- `api/auth.py` : vérification du Bearer JWT côté serveur (PyJWT, **EdDSA uniquement**, JWKS `NEON_AUTH_JWKS_URL` en cache, `exp`/`iss`/`sub` obligatoires, `aud` vérifiée si `NEON_AUTH_AUDIENCE` est définie). Émetteur accepté : `NEON_AUTH_BASE_URL` ou son origine (T-JWT). JWKS injoignable → 503 ; tout autre défaut → 401.
+- `api/index.py` : `GET /api/me` (`isAdmin` lu dans `admin_users`), `GET /api/history` (50 dernières, Q7), `DELETE /api/history/{id}` (404 si absente ou d'un autre compte), `DELETE /api/history`. L'identité vient uniquement du `sub` vérifié.
+- `api/migrations/003_accounts.sql` (ex-`002_accounts.sql`, renumérotée, jamais appliquée) : `search_history`, `admin_users`, colonne `event_receipts.user_id`. `002_pending_receipts.sql` du lot 1 conservée telle quelle.
+- Frontend : `@neon/auth` 0.9.0. `auth.ts` (client seulement si `VITE_NEON_AUTH_URL` existe ; `auth.token()`, JWT gardé en mémoire seulement, jamais persisté par WikiApp), `AuthDialog.tsx` (connexion, inscription, mot de passe oublié, nouveau mot de passe via `?token=`, `dialog` natif), `Account.tsx` (E3 `/compte` : liste, relancer, effacer une entrée, tout effacer avec confirmation native, déconnexion), en-tête « Mon espace » une fois connecté. Sans variable DEV : « connexion indisponible », recherche intacte, en-tête inchangé.
+
+**Intégration du protocole pending/résolu du lot 1 avec le compte (22/12/2026)**
+- `POST /api/searches` : les deux phases (même `event_id`) passent par la vérification du jeton ; jeton invalide sur l'une ou l'autre → 401 sans écriture (pas de bascule en anonyme). Avec un jeton valide, la première phase reçue écrit +1 `search_daily` (`signed_in = true`), le terme et **une seule** entrée d'historique ; le résultat met ensuite à jour `zero_results`/`failed` de la même ligne `signed_in`, ou reste inconnu s'il n'arrive jamais (onglet fermé). Ordre, retransmissions et concurrence : inchangés depuis le lot 1 (`ON CONFLICT`, une transaction).
+- Propriétaire du reçu : `event_receipts.user_id` = `sub` vérifié, `NULL` en anonyme (aucun identifiant de visiteur, purgé après 1 jour). La résolution exige le même propriétaire (`IS NOT DISTINCT FROM`) : un autre compte, ou un mélange compte/anonyme, est ignoré (204, rien d'écrit) ; le propriétaire peut toujours résoudre.
+- Frontend (`api.ts`, `main.tsx`) : `countSearch(term, user !== null)`. Anonyme : envoi « pending » synchrone, identique au lot 1 (fermeture d'onglet couverte, `verify.mjs` inchangé). Connecté : le jeton est capturé une fois à la soumission et les deux phases l'utilisent ; une déconnexion ou un changement de compte entre les deux ne change donc pas le propriétaire de l'`event_id`. JWT court gardé **en mémoire seulement** (`auth.ts`, ni localStorage ni cookie WikiApp), préchargé à la connexion ou à la session retrouvée, vidé (`forgetToken`) à la connexion et à la déconnexion ; un `GET /token` lancé avant un changement de compte n'est ni mis en cache ni utilisé. Jeton en cache valable plus de 60 s : « pending » part de façon synchrone (fermeture d'onglet couverte) ; sinon il attend `auth.token()`. **Aucun repli anonyme** : connecté sans jeton utilisable (`/token` en panne, session expirée, compte changé entretemps), rien n'est envoyé, la recherche n'est pas comptée (perte assumée plutôt que mélange des compteurs). Limites : onglet fermé pendant l'attente de `auth.token()` (cache absent ou presque expiré) → recherche perdue ; un changement de compte fait dans un autre onglet n'est pas vu, le cache de cet onglet garde le compte affiché jusqu'à expiration du JWT (≤ 15 min).
+- Tests ajoutés : `test_api.py` (401 sur les deux phases avec jeton expiré, 503 avec jeton valide) ; `test_db.py` (migrations 001/002/003 rejouées ; deux phases connectées dans les deux ordres → une recherche, une entrée ; « pending » connecté seul → résultat inconnu ; A→B, A→anonyme, anonyme→A ignorés puis résolution par le propriétaire ; reçu anonyme sans `user_id` ; jeton invalide sur la résolution → 401). Tests lot 1 et JWT/isolation lot 2 conservés sans modification.
+
+**Bloqué par A1 (non implémenté volontairement)**
+- Google : bouton **désactivé** (`GOOGLE_ENABLED = false`), aucun appel `signIn.social`.
+- Association de méthodes (F5, R-AUTH-04) : non codée, aucune liaison implicite appelée par WikiApp. Adresse existante → « Connectez-vous avec votre méthode d'origine ».
+- Conservation de la recherche à travers une redirection OAuth : à faire avec Google.
+- Procédure A1 / T-LINK (Dot, après accord de Pierre, branche DEV uniquement) : compte de test e-mail/mot de passe, tentative `signIn.social('google')` avec un compte Google de test de la même adresse depuis `localhost` (réglage local non commité), observer `account_not_linked` ou même `user.id`, relever `neon_auth.account`, supprimer les comptes de test. Aucune inscription réelle ni envoi d'e-mail dans ce lot.
+
+**Contrôle ciblé (22/12/2026, après résolution du merge)**
+
+| Contrôle | Résultat |
+|---|---|
+| `npm run build` (tsc + Vite) | **Réussi** (avertissements Rollup sur des commentaires de `zod`, sans effet) |
+| `pytest api/tests` | **Non exécuté** : Python refusé par les permissions de la session de Claude (checkpoint `bb808fb` : 100 tests hors ligne OK avant reprise) |
+| `test_db.py` (SQL DEV) | **Non exécuté** : `TEST_DATABASE_URL` absent ; migration 003 non appliquée |
+| `compare.mjs`, `verify.mjs` | **Non exécutés** (serveurs locaux non lancés) ; `verify.mjs` non modifié, le parcours anonyme étant inchangé |
+| `npm run test:auth` (`frontend/auth.test.mjs`, ajouté après la revue de Dot : pas de repli anonyme sans jeton) | **Non exécuté** : npm/node refusés par les permissions de la session de Claude ; `npm run build` à refaire après ce correctif (`auth.ts`, `api.ts`, `main.tsx` modifiés) |
+
+**Reste à tester (Codex / Dot)** : pytest complet hors ligne ; `test_db.py` sur branche DEV (migrations 002 + 003) ; `compare.mjs`, `verify.mjs` ; en DEV avec variables : T-JWT (claims et `iss` réels), connexion e-mail avec compte de test, recherche connectée (une entrée d'historique, deltas `signed_in = true`), déconnexion pendant une recherche lente, fermeture d'onglet connecté, 390/768/1440 px clair et sombre, clavier et focus du dialogue, `grep` de secrets dans `dist/`.
+
+**Réserves lot 2** : JWT valide jusqu'à 15 min après déconnexion (pas de révocation) ; message neutre pour une adresse inconnue (F4) ; relance depuis l'historique comptée comme recherche (Q3) ; `api/auth.py` peut être exposé comme fonction Vercel (H1, lot 4) ; fermeture d'onglet connecté avant l'obtention du jeton non couverte (réduite par le cache mémoire) ; connecté sans jeton utilisable, recherche non comptée (pas de repli anonyme).
+
+**Réserves lot 3 (documentées, non développées)** — issues de la QA GO du lot 1 :
+- Calcul du taux « sans résultat » : exclure les soumissions jamais résolues (restées « pending »), non comptées séparément aujourd'hui (`searches - failed` les inclut), et distinguer `signed_in`.
+- Rattachement au jour : un résultat reçu après minuit UTC est compté sur le jour de réception, pas sur celui de la soumission.
+
+**Contrôle ciblé relayé par Dot, 22/12/2026 10h23 Paris** : après reprise du contrat N, 107 tests API hors ligne réussis ; `npm run test:auth` 6 scénarios réussis après correction du harnais SSR ; `npm run build` réussi (avertissements non bloquants de zod). Contrôle inter-onglets réel, SQL DEV, T-JWT et comptes réels encore à faire par Codex. Aucun e-mail, compte externe ou migration appliquée. Attente du feu vert pour deux identités fictives .test DEV. A1 reste à valider séparément.
