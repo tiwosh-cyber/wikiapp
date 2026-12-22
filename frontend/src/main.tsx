@@ -164,9 +164,11 @@ function App() {
     const display = new AbortController()
     searchRequest.current = display
     focusResults.current = true
+    // Compté dès la validation (onglet fermé avant Wikipédia : +1 quand même), résultat réel ensuite.
+    const report = retry ? undefined : countSearch(term)
     setResults({ kind: 'loading', query: term })
     const articles = await search(term, 'page', new AbortController().signal).catch(() => null)
-    if (!retry) countSearch(term, articles?.length ?? null) // null : échec Wikipédia (Q6)
+    report?.(articles?.length ?? null) // null : échec Wikipédia (Q6)
     if (display.signal.aborted) return
     setResults(articles ? { kind: 'ready', query: term, articles } : { kind: 'error', query: term })
   }

@@ -31,6 +31,8 @@ try {
         await route.fulfill({ status: 204 })
       })
       const of = path => sent.filter(event => event.path === path).map(event => event.body)
+      // Chaque soumission envoie « pending » à la validation puis son résultat (même event_id) : on lit les résultats.
+      const resolved = () => of('/api/searches').filter(body => body.results !== 'pending')
       const settle = () => page.waitForTimeout(150)
       page.on('pageerror', error => consoleIssues.push(error.message))
       page.on('console', message => {
@@ -87,8 +89,9 @@ try {
       const mercure = page.locator('.results').getByRole('link', { name: 'Mercure (nouvel onglet)', exact: true })
       await mercure.waitFor()
       await settle()
-      const [first] = of('/api/searches')
-      assert.equal(of('/api/searches').length, 1)
+      const [first] = resolved()
+      assert.equal(resolved().length, 1)
+      assert.deepEqual(of('/api/searches')[0], { ...first, results: 'pending' })
       assert.equal(first.query, 'Mercure')
       assert.ok(first.results > 0)
       assert.match(first.event_id, uuid)
@@ -111,12 +114,12 @@ try {
       await page.getByRole('button', { name: 'Rechercher', exact: true }).click()
       await page.getByText('Aucun résultat. Essayez d’autres mots-clés.').waitFor()
       await settle()
-      assert.equal(of('/api/searches').at(-1).results, 0)
+      assert.equal(resolved().at(-1).results, 0)
       await page.getByRole('button', { name: 'Effacer la recherche' }).click()
       await history.waitFor()
       await input.press('Enter')
       await settle()
-      assert.equal(of('/api/searches').length, 2)
+      assert.equal(of('/api/searches').length, 4)
 
       // Échec Wikipédia : results null ; « Réessayer » ne compte pas (hypothèse DEV Q3).
       injecting = true
@@ -130,11 +133,11 @@ try {
       await page.unroute(pageSearch)
       injecting = false
       await settle()
-      assert.equal(of('/api/searches').at(-1).results, null)
+      assert.equal(resolved().at(-1).results, null)
       await page.getByRole('button', { name: 'Réessayer' }).click()
       await mercure.waitFor()
       await settle()
-      assert.equal(of('/api/searches').length, 3)
+      assert.equal(of('/api/searches').length, 6)
 
       // Cas limites QA : 300 caractères, emoji, espaces (trim côté client, normalisation côté serveur).
       for (const value of ['a'.repeat(300), 'Paris 😀', '   Mercure   ']) {
@@ -144,7 +147,7 @@ try {
         await page.locator('.results, .result-status').first().waitFor()
         await page.waitForFunction(() => !document.querySelector('.spinner'))
         await settle()
-        assert.equal(of('/api/searches').at(-1).query, value.trim())
+        assert.equal(resolved().at(-1).query, value.trim())
       }
       await input.fill('b'.repeat(301))
       assert.equal((await input.inputValue()).length, 300)
@@ -153,9 +156,14 @@ try {
       assert.equal(Array.from(await input.inputValue()).length, 300)
 
       assert.ok(sent.every(event => event.method === 'POST' && uuid.test(event.body.event_id)))
-      assert.equal(new Set(sent.map(event => event.body.event_id)).size, sent.length)
+      // Chaque résultat suit son « pending » (même event_id, même requête) ; identifiants distincts entre événements.
+      const pendings = of('/api/searches').filter(body => body.results === 'pending')
+      assert.deepEqual(pendings.map(({ event_id, query }) => ({ event_id, query })),
+        resolved().map(({ event_id, query }) => ({ event_id, query })))
+      const ids = [...pendings, ...of('/api/clicks')].map(body => body.event_id)
+      assert.equal(new Set(ids).size, ids.length)
       assert.deepEqual(consoleIssues, [])
-      console.log(`${device} ${colorScheme}: OK (${of('/api/searches').length} recherches, ${of('/api/clicks').length} clics envoyés)`)
+      console.log(`${device} ${colorScheme}: OK (${pendings.length} recherches, ${of('/api/clicks').length} clics envoyés)`)
       await context.close()
     }
   }
@@ -211,7 +219,8 @@ try {
     route.fulfill({ status: 200, contentType: 'application/json', headers: cors,
       body: JSON.stringify({ pages: Array.from({ length: n }, (_, i) => ({ key: `${q}_${i}`, title: `${q} ${i}` })) }) })
   })
-  const searches = () => raced.filter(event => event.path === '/api/searches').map(event => event.body)
+  const all = () => raced.filter(event => event.path === '/api/searches').map(event => event.body)
+  const searches = () => all().filter(body => body.results !== 'pending')
   const until = async count => {
     for (let i = 0; searches().length < count && i < 100; i++) await race.waitForTimeout(50)
     await race.waitForTimeout(150)
@@ -229,6 +238,8 @@ try {
   await raceInput.press('Enter')
   await status.getByText('3 résultats affichés.').waitFor({ state: 'attached' })
   await until(1)
+  // « Lente » est déjà comptée (pending) alors que Wikipédia n'a pas encore répondu.
+  assert.deepEqual(all().filter(b => b.results === 'pending').map(b => b.query), ['Lente', 'Rapide'])
   openLente()
   await until(2)
   assert.deepEqual(searches().map(({ query, results }) => ({ query, results })),
@@ -260,7 +271,32 @@ try {
   await status.getByText('1 résultats affichés.').waitFor({ state: 'attached' })
   await until(4)
   assert.equal(new Set(searches().map(event => event.event_id)).size, 4)
-  console.log('Soumissions rapprochées / annulées : 1 envoi chacune (4 événements distincts), « Réessayer » sans doublon')
+  assert.equal(all().filter(b => b.results === 'pending').length, 4)
+  console.log('Soumissions rapprochées / annulées : 1 événement chacune (4 distincts, pending puis résultat), « Réessayer » sans doublon')
+
+  // Régression R-STAT-01 (QA Codex, NO GO n° 2) : onglet fermé juste après la soumission, avant la réponse Wikipédia.
+  // La soumission est envoyée dès la validation (keepalive) : +1 et non 0. Aucun résultat n'arrive, donc ni 0 ni échec.
+  const closing = await browser.newContext()
+  const closed = []
+  await closing.route(isApi, route => {
+    closed.push(route.request().postDataJSON())
+    return route.fulfill({ status: 204 })
+  })
+  await closing.route('https://fr.wikipedia.org/**', route =>
+    new URL(route.request().url()).pathname.startsWith('/w/rest.php/v1/search/page') ? undefined // jamais de réponse
+      : route.fulfill({ status: 503, headers: cors }))
+  const tab = await closing.newPage()
+  await tab.goto(app)
+  await tab.getByRole('textbox', { name: 'Rechercher sur Wikipédia' }).fill('Fermeture')
+  await tab.getByRole('textbox', { name: 'Rechercher sur Wikipédia' }).press('Enter')
+  await tab.close()
+  await new Promise(resolve => setTimeout(resolve, 300))
+  assert.equal(closed.length, 1)
+  assert.equal(closed[0].query, 'Fermeture')
+  assert.equal(closed[0].results, 'pending')
+  assert.match(closed[0].event_id, uuid)
+  await closing.close()
+  console.log('Onglet fermé avant la réponse Wikipédia : 1 soumission envoyée (pending), aucun résultat inventé')
 } finally {
   await browser.close()
 }

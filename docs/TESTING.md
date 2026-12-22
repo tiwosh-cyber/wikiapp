@@ -17,7 +17,7 @@ uv run --no-project --python .venv python -m pytest api/tests -q -rs
 ```
 
 - `api/tests/test_api.py` : contrat HTTP **sans base** (validation 422, 401 si `Authorization`, 503 réel sans `DATABASE_URL`, normalisation et filtre des termes). Ne prouve aucune écriture SQL.
-- `api/tests/test_db.py` : intégration SQL **réelle** (migration rejouée sur schéma neuf puis existant, compteurs, idempotence, 0 résultat, échec, clic suggestion sans recherche, injection stockée comme texte). Ignoré sans `TEST_DATABASE_URL` (URL **directe, non poolée** d'une branche Neon DEV/test). Travaille dans un schéma temporaire `lot1_test_<hex>` supprimé à la fin. Aucune base simulée.
+- `api/tests/test_db.py` : intégration SQL **réelle** (migration rejouée sur schéma neuf puis existant, compteurs, idempotence, 0 résultat, échec, clic suggestion sans recherche, injection stockée comme texte ; « pending » seul compté sans 0 ni échec ; « pending » + résultat dans les deux ordres ou résultat seul → une recherche, un résultat ; envois concurrents sans doublon). Ignoré sans `TEST_DATABASE_URL` (URL **directe, non poolée** d'une branche Neon DEV/test). Travaille dans un schéma temporaire `lot1_test_<hex>` supprimé à la fin. Aucune base simulée.
 
 ## Frontend
 
@@ -33,8 +33,9 @@ npm.cmd run test:browser --prefix frontend
 ```
 
 - `compare.mjs` : 8 paires de captures (accueil et résultats « Mercure », 1440 × 900 et 390 × 844, clair et sombre) de `frontend` et `design-preview`, dans la même exécution, avec réponses Wikipédia figées (première réponse réelle mise en cache puis servie aux deux). Égalité octet par octet des PNG. En cas d'écart, captures dans `frontend/test-results/` (ignoré).
-- `verify.mjs` : parcours réels Wikipédia (4 configurations) et contrat des envois `/api` interceptés : rien à la frappe, 1 envoi par soumission après réponse, `results` 0 / null, « Réessayer » sans envoi, clics `on_this_day`, `suggestion`, `result`, `event_id` uuid v4 unique, cas limites (300 caractères, emoji, espaces, 301 tronqué par le champ, 300 emoji acceptés : limite en points Unicode comme l'API). API en 503 puis coupée : recherche intacte, aucune erreur visible. Éphéméride indisponible : masquée. Ne réécrit aucune preuve de `design-preview/evidence/`.
+- `verify.mjs` : parcours réels Wikipédia (4 configurations) et contrat des envois `/api` interceptés : rien à la frappe, par soumission un envoi `results: "pending"` à la validation puis un envoi du résultat avec le même `event_id`, `results` 0 / null, « Réessayer » sans envoi, clics `on_this_day`, `suggestion`, `result`, `event_id` uuid v4 unique, cas limites (300 caractères, emoji, espaces, 301 tronqué par le champ, 300 emoji acceptés : limite en points Unicode comme l'API). API en 503 puis coupée : recherche intacte, aucune erreur visible. Éphéméride indisponible : masquée. Ne réécrit aucune preuve de `design-preview/evidence/`.
   - Régression R-STAT-01 **déterministe** (réponses Wikipédia figées, retenues à la demande) : soumission « Lente » retenue puis « Rapide » → seul « Rapide » s'affiche, 2 événements distincts avec leurs vrais résultats ; soumission retenue puis « Effacer » → comptée (0, pas un échec) ; échec → `null`, puis « Réessayer » réussi → aucun envoi de plus. Ce bloc échoue sur l'ancien code (1 événement au lieu de 2).
+  - Régression fermeture d'onglet (NO GO n° 2) : réponse Wikipédia jamais servie, onglet fermé juste après Entrée → 1 envoi `pending` reçu avec la requête, aucun résultat inventé. Attendu en échec sur `0636cff` (aucun envoi avant la réponse Wikipédia) ; à confirmer par exécution.
 - URL surchargeables : `WIKIAPP_URL`, `PREVIEW_URL`. Si le shell interdit de définir des variables : `node --input-type=module -e "process.env.WIKIAPP_URL='http://localhost:5186'; await import('./frontend/verify.mjs')"`.
 
 ## Parcours local complet (avec API)

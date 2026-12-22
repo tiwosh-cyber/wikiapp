@@ -5,6 +5,7 @@ temporaire `lot1_test_<hex>` supprimé à la fin ; rien n'est écrit dans `publi
 """
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 import psycopg
@@ -27,8 +28,9 @@ def db():
         try:
             scoped = URL + ('&' if '?' in URL else '?') + 'options=' + quote(f'-c search_path={schema}')
             with psycopg.connect(scoped, autocommit=True) as conn:
-                assert apply(conn) == ['001_init.sql']  # base neuve
-                assert apply(conn) == ['001_init.sql']  # base existante
+                migrations = ['001_init.sql', '002_pending_receipts.sql']
+                assert apply(conn) == migrations  # base neuve
+                assert apply(conn) == migrations  # base existante
                 yield conn, scoped
         finally:
             admin.execute(f'DROP SCHEMA {schema} CASCADE')
@@ -62,6 +64,45 @@ def test_zero_results_and_failed(api):
     client.post('/api/searches', json={'event_id': str(uuid.uuid4()), 'query': 'zzzz', 'results': None})
     assert rows(conn, 'SELECT searches, zero_results, failed FROM search_daily') == [(2, 1, 1)]
     assert rows(conn, 'SELECT term, count FROM term_daily') == [('zzzz', 2)]
+
+
+def stats(conn):
+    return rows(conn, 'SELECT searches, zero_results, failed FROM search_daily') + rows(conn, 'SELECT term, count FROM term_daily')
+
+
+def test_pending_counts_at_submission_and_is_not_zero_results(api):
+    # Onglet fermé avant la réponse Wikipédia : seul l'envoi « pending » arrive.
+    client, conn = api
+    body = {'event_id': str(uuid.uuid4()), 'query': 'Mercure', 'results': 'pending'}
+    assert client.post('/api/searches', json=body).status_code == 204
+    assert client.post('/api/searches', json=body).status_code == 204  # retransmission
+    assert stats(conn) == [(1, 0, 0), ('mercure', 1)]
+    assert rows(conn, 'SELECT resolved FROM event_receipts') == [(False,)]
+
+
+@pytest.mark.parametrize('results, outcome', [(3, (1, 0, 0)), (0, (1, 1, 0)), (None, (1, 0, 1))])
+@pytest.mark.parametrize('order', ['pending_first', 'result_first', 'result_only'])
+def test_pending_then_result_counts_once_in_any_order(api, results, outcome, order):
+    client, conn = api
+    event_id = str(uuid.uuid4())
+    pending = {'event_id': event_id, 'query': 'Mercure', 'results': 'pending'}
+    result = pending | {'results': results}
+    sequence = {'pending_first': [pending, result, result, pending],
+                'result_first': [result, pending, result],
+                'result_only': [result, result]}[order]  # result_only : envoi « pending » perdu
+    for body in sequence:
+        assert client.post('/api/searches', json=body).status_code == 204
+    assert stats(conn) == [outcome, ('mercure', 1)]
+    assert rows(conn, 'SELECT resolved FROM event_receipts') == [(True,)]
+
+
+def test_concurrent_pending_and_results_count_once(api):
+    client, conn = api
+    pending = {'event_id': str(uuid.uuid4()), 'query': 'Mercure', 'results': 'pending'}
+    bodies = [pending, pending | {'results': 0}] * 4
+    with ThreadPoolExecutor(8) as pool:
+        assert {r.status_code for r in pool.map(lambda b: client.post('/api/searches', json=b), bodies)} == {204}
+    assert stats(conn) == [(1, 1, 0), ('mercure', 1)]
 
 
 def test_personal_term_counted_in_volume_only(api):

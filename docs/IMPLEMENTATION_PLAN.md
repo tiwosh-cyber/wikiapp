@@ -254,3 +254,22 @@ SHA, commandes et sorties (build, pytest, verify), captures 1440, 768 et 390 px 
 | Régression sur l'ancien code | Échoue comme attendu (1 événement au lieu de 2) |
 
 Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, limitation de débit, montage Vercel (H1), WCAG. Recontrôle Codex attendu sur le nouveau SHA.
+
+### Correction 2 — après QA Codex NO GO n° 2 (22/12/2026, base `0636cff`)
+
+**Verdict Codex : NO GO.** Autres cas re-QA réussis. **Bloquant** : onglet fermé juste après la soumission, avant la réponse Wikipédia → 0 au lieu de +1 (l'envoi partait après la réponse).
+
+**Correction (API + frontend + migration additive DEV)**
+- Frontend (`api.ts`, `main.tsx`) : à la validation, envoi immédiat `results: "pending"` (keepalive, survit à la fermeture) ; à la réponse, envoi du résultat réel avec le **même** `event_id`. « Réessayer » n'envoie toujours rien (Q3) ; requête Wikipédia non interrompue et annulation d'affichage comptée (correction 1 conservée). Clics inchangés. Aucun changement visuel.
+- API (`POST /api/searches`) : `results` accepte `"pending"`. « pending » → +1 `searches` et terme, reçu non résolu. Résultat → `zero_results` / `failed` seulement si le reçu était en attente ; tout (recherche + terme + résultat) si « pending » s'est perdu ; rien s'il était déjà résolu. Ordre indifférent, retransmissions et concurrence sans doublon (`INSERT … ON CONFLICT … WHERE NOT resolved`, une transaction). Une soumission jamais résolue n'est ni un 0 ni un échec.
+- Migration `002_pending_receipts.sql` : colonne `event_receipts.resolved boolean NOT NULL DEFAULT true`, additive et idempotente. Aucun terme brut, IP ou identifiant de visiteur ajouté. **Non appliquée** (ni DEV ni production) dans cette session.
+- Distinction : fermeture avant la réponse Wikipédia → +1 (corrigé) ; réseau totalement coupé à la validation → l'envoi échoue, rien n'est compté (pas de file hors ligne au lot 1, inchangé).
+- `openapi.yaml`, `DATA.md`, `TESTING.md` actualisés.
+
+**Tests ajoutés** : `test_api.py` (`"pending"` accepté, autres chaînes refusées) ; `test_db.py` (pending seul, pending + résultat 3/0/null dans les deux ordres et résultat seul, concurrence, migration 002 rejouée) ; `verify.mjs` (paire pending/résultat par soumission, fermeture d'onglet avant Wikipédia → 1 envoi `pending`).
+
+**Contrôle ciblé : NON EXÉCUTÉ par Claude** (pytest, npm, gh refusés par les permissions de la session). Commandes à lancer : voir TESTING.md ; migration DEV puis `test_db.py` avec `TEST_DATABASE_URL`.
+
+**Réserves** : la part « sans résultat » du lot 3 doit exclure les soumissions jamais résolues, non comptées séparément (`searches - failed` les inclut) ; résultat reçu après minuit UTC compté sur le jour de réception ; un résultat arrivant plus d'un jour après son « pending » (reçu purgé) serait recompté (improbable : délai Wikipédia 9 s).
+
+**Contrôle ciblé relayé par Dot, 22/12/2026 09h48 Paris** : 39 tests API hors ligne réussis (`pytest api/tests/test_api.py`), compilation TypeScript + Vite réussie (`npm run build`). Migration DEV et scénario Chromium avec fermeture avant réponse à vérifier par Codex ; aucune preuve de ce dernier scénario à ce stade. Pas de push, merge ni production.

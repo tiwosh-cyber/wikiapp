@@ -28,6 +28,7 @@ def test_health():
 
 @pytest.mark.parametrize('body', [
     search(query='a' * 300), search(query='😀' * 300), search(query='  Mercure  '), search(results=0), search(results=None),
+    search(results='pending'),
 ])
 def test_valid_search_reaches_database(body):
     # Validation passée ; sans DATABASE_URL la base est réellement indisponible.
@@ -42,6 +43,7 @@ def test_valid_click_reaches_database():
 @pytest.mark.parametrize('body', [
     search(query=''), search(query='   '), search(query='a' * 301), search(query='😀' * 301),
     search(results=-1), search(results='3'), search(results=True), search(results=10_001),
+    search(results='Pending'), search(results='done'), search(results=''),
     search(event_id='pas-un-uuid'), search(user_id='u1'), search(signed_in=True),
     {k: v for k, v in search().items() if k != 'results'},
     {k: v for k, v in search().items() if k != 'event_id'},

@@ -25,10 +25,15 @@ paths:
     post:
       summary: Compter une recherche soumise (anonyme)
       description: >
-        Envoyée une fois par soumission (Entrée ou Rechercher), après la réponse Wikipédia, y compris
-        si une soumission plus récente ou « Effacer » a annulé son affichage ; jamais à la frappe
-        ni sur « Réessayer » (hypothèse DEV Q3). Idempotence : un même event_id n'est compté qu'une fois
-        tant que son reçu est conservé (purge des reçus de plus d'un jour). Lot 1 sans authentification :
+        Un événement par soumission (Entrée ou Rechercher), en deux envois portant le même event_id :
+        `results: "pending"` dès la validation (keepalive), qui compte la recherche et son terme, même si
+        l'onglet est fermé avant la réponse Wikipédia ; puis le résultat réel (entier ou null), qui ajoute
+        seulement 0 résultat ou échec. Si l'envoi « pending » s'est perdu, le résultat compte l'ensemble.
+        L'ordre d'arrivée est indifférent ; retransmissions et envois concurrents ne comptent qu'une fois.
+        Une soumission restée « pending » compte dans `searches` mais ni comme 0 résultat ni comme échec.
+        Envoyé aussi si une soumission plus récente ou « Effacer » a annulé l'affichage ; jamais à la frappe
+        ni sur « Réessayer » (hypothèse DEV Q3). Idempotence tant que le reçu est conservé (purge des
+        reçus de plus d'un jour ; le reçu ne contient que event_id, date et un booléen « résolu »). Lot 1 sans authentification :
         toute requête portant un en-tête Authorization est refusée en 401, sans écriture
         (pas de bascule silencieuse en anonyme).
       requestBody:
@@ -37,7 +42,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/Search' }
       responses:
-        '204': { description: Comptée, ou retransmission ignorée }
+        '204': { description: Comptée, résultat ajouté, ou retransmission ignorée }
         '401': { description: Requête portant un en-tête Authorization (non vérifiable au lot 1), rien n'est écrit }
         '422': { description: Corps invalide }
         '503': { description: Base de données indisponible }
@@ -63,10 +68,10 @@ components:
         event_id: { type: string, format: uuid, description: Aléatoire, un par événement }
         query: { type: string, minLength: 1, maxLength: 300, description: Espaces de bord retirés avant contrôle }
         results:
-          type: [integer, 'null']
-          minimum: 0
-          maximum: 10000
-          description: Nombre de résultats Wikipédia ; null si l'appel Wikipédia a échoué
+          oneOf:
+            - { type: string, const: pending, description: Envoi à la validation, avant la réponse Wikipédia }
+            - { type: integer, minimum: 0, maximum: 10000, description: Nombre de résultats Wikipédia }
+            - { type: 'null', description: L'appel Wikipédia a échoué }
     Click:
       type: object
       additionalProperties: false
