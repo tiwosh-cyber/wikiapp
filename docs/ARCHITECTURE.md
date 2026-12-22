@@ -1,4 +1,36 @@
-# WikiApp — vérification de faisabilité du 22/12/2026
+# ARCHITECTURE — WikiApp
+
+Passation du 22/12/2026. Ce document récapitule les choix approuvés et les réserves. L'architecture cible détaillée (dossiers, schéma, routes) est dans [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) §3, plan validé par Pierre (lot 1 autorisé le 22/12/2026) ; elle n'est pas dupliquée ici. Exigences : [PRD.md](PRD.md).
+
+## Contraintes et décisions approuvées
+
+- Stack : React TypeScript Vite (frontend), FastAPI (API), PostgreSQL Neon, Neon Managed Better Auth, Vercel. Pas de VPS.
+- Frontend : réutiliser l'aperçu [design-preview/](../design-preview/) sans reconstruction ; le preview historique reste intact.
+- Wikipédia : appels directs du navigateur aux API publiques en français (CORS `*` vérifié), sans proxy.
+- Rôle administrateur stocké et contrôlé côté serveur, jamais transmis par le client. Toute autorisation est vérifiée côté serveur.
+- Statistiques : agrégats séparés de l'historique, sans frappe, IP, identifiant de visiteur ni historique individuel.
+- Secrets uniquement côté serveur ou dans les variables d'environnement, jamais dans le dépôt ni le bundle.
+
+## Composants et flux
+
+- **Existant** : SPA de l'aperçu (`main.tsx`, adaptateur `wikipedia.ts`, `style.css`, test `verify.mjs`). Connexion simulée. Aucun serveur.
+- **Prévu** : SPA → Wikipédia (recherche, suggestions, éphéméride) ; SPA → Neon Auth (session, JWT) ; SPA → FastAPI (comptage, historique, statistiques) avec le JWT en Bearer ; FastAPI → PostgreSQL Neon (connexion TLS poolée).
+
+## Contrats, autorisations et données
+
+- Aucune route implémentée : pas d'`openapi.yaml` tant que les routes ne sont pas codées. Routes proposées : plan §3.
+- Autorisations attendues : 401 sans session, 403 pour un compte non administrateur, refus inter-comptes sur l'historique, suppression limitée au propriétaire.
+- JWT vérifié via JWKS (signature, émetteur, expiration, `sub`, audience si présente). Le rôle ne vient pas du jeton.
+
+## Risques, arbitrages et liens ADR
+
+- **A1, bloquant pour l'authentification** : l'association explicite exige de désactiver la liaison implicite de Better Auth, et Neon Managed ne documente pas ce réglage. Voir le plan §2 et §4.
+- Flux Wikifeeds en dépréciation progressive : l'adaptateur est isolé et la rubrique masquée en cas d'échec.
+- Montage Vercel (Vite + fonction FastAPI, même origine) non prouvé : hypothèse H1 du plan.
+- Aucun ADR rédigé à ce jour.
+
+## Vérification de faisabilité du 22/12/2026 (archive)
+
 
 GO pour l'aperçu d'accueil uniquement. Stack conservée. Aucun service créé, déployé ni modifié.
 - PC fixe : requêtes HTTP réelles avec Origin http://localhost:5173. /w/rest.php/v1/search/title?q=Mercu&limit=4 : 200, CORS *, 4 suggestions. /search/page?q=Mercure&limit=4 : 200, CORS *, 4 résultats, dont Mercure sans miniature. La recherche zz... vide : 200, pages: []. 

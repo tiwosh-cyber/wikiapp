@@ -26,20 +26,20 @@ type Results =
 function CardImage({ article }: { article: Article }) {
   const [failed, setFailed] = useState(false)
   if (!article.image || failed) return null
-  return <div className="media">
+  return <figure className="media">
     <img src={article.image} alt="" onError={() => setFailed(true)} />
-    <a className="credit" href={mediaCredit(article.image)} target="_blank" rel="noreferrer" aria-label={`Crédit de l’image — ${article.title} (nouvel onglet)`}>Crédit image</a>
-  </div>
+    <figcaption><a className="credit" href={mediaCredit(article.image)} target="_blank" rel="noreferrer" aria-label={`Crédit de l’image — ${article.title} (nouvel onglet)`}>Crédit image</a></figcaption>
+  </figure>
 }
 
 function Cards({ entries, date }: { entries: HistoryEntry[]; date: Date }) {
   if (!entries.length) return null
   const label = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' }).format(date)
-  return <section aria-labelledby="history-title">
-    <div className="section-head">
+  return <section className="shell" aria-labelledby="history-title">
+    <header className="section-head">
       <h2 id="history-title">Ce jour dans l’histoire</h2>
       <time dateTime={`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`}>{label}</time>
-    </div>
+    </header>
     <div className="cards">
       {entries.map(entry => <article className="card" key={entry.text}>
         <CardImage article={entry} />
@@ -225,28 +225,26 @@ function App() {
         </form>
       </section>
 
-      <div className="shell content">
-        {results.kind === 'home' ? <Cards entries={cards} date={date} /> : <section aria-labelledby="results-title">
-          <div className="section-head"><h2 id="results-title" ref={heading} tabIndex={-1}>Résultats pour « {results.query} »</h2></div>
-          <div role="status" className={results.kind === 'ready' && results.articles.length ? 'sr-only' : 'result-status'}>
-            {results.kind === 'loading' && <><span className="spinner" aria-hidden="true" /> Recherche en cours…</>}
-            {results.kind === 'error' && 'Wikipédia est momentanément inaccessible. Votre recherche est conservée.'}
-            {results.kind === 'ready' && (results.articles.length
-              ? `${results.articles.length} résultats affichés.`
-              : 'Aucun résultat. Essayez d’autres mots-clés.')}
-          </div>
-          {results.kind === 'error' && <button type="button" className="sign-in retry" onClick={() => void submit()}>Réessayer</button>}
-          {results.kind === 'ready' && results.articles.length > 0 && <ul className="results">
-            {results.articles.map(article => <li key={article.url}>
-              <CardImage article={article} />
-              <div>
-                <h3><a href={article.url} target="_blank" rel="noreferrer" aria-label={`${article.title} (nouvel onglet)`}>{article.title} <Icon name="arrow" /></a></h3>
-                {article.text && <p>{article.text}</p>}
-              </div>
-            </li>)}
-          </ul>}
-        </section>}
-      </div>
+      {results.kind === 'home' ? <Cards entries={cards} date={date} /> : <section className="shell" aria-labelledby="results-title">
+        <header className="section-head"><h2 id="results-title" ref={heading} tabIndex={-1}>Résultats pour « {results.query} »</h2></header>
+        <p role="status" className={results.kind === 'ready' && results.articles.length ? 'sr-only' : 'result-status'}>
+          {results.kind === 'loading' && <><span className="spinner" aria-hidden="true" /> Recherche en cours…</>}
+          {results.kind === 'error' && 'Wikipédia est momentanément inaccessible. Votre recherche est conservée.'}
+          {results.kind === 'ready' && (results.articles.length
+            ? `${results.articles.length} résultats affichés.`
+            : 'Aucun résultat. Essayez d’autres mots-clés.')}
+        </p>
+        {results.kind === 'error' && <button type="button" className="sign-in retry" onClick={() => void submit()}>Réessayer</button>}
+        {results.kind === 'ready' && results.articles.length > 0 && <ul className="results">
+          {results.articles.map(article => <li key={article.url}>
+            <CardImage article={article} />
+            <div>
+              <h3><a href={article.url} target="_blank" rel="noreferrer" aria-label={`${article.title} (nouvel onglet)`}>{article.title} <Icon name="arrow" /></a></h3>
+              {article.text && <p>{article.text}</p>}
+            </div>
+          </li>)}
+        </ul>}
+      </section>}
     </main>
 
     <footer className="shell footer">

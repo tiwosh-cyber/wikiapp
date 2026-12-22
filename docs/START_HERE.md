@@ -1,5 +1,23 @@
 # WikiApp — décisions validées et brief de l'accueil
 
+## Passation (22/12/2026)
+
+**Objectif et périmètre approuvé.** Recherche publique Wikipédia en français avec suggestions, résultats et « Ce jour dans l'histoire », historique personnel synchronisé, compteurs anonymes et tableau de bord administrateur. Détail ci-dessous et dans [PRD.md](PRD.md). Stack : React TS Vite, FastAPI, PostgreSQL Neon, Neon Managed Better Auth, Vercel, sans VPS ([ARCHITECTURE.md](ARCHITECTURE.md)).
+
+**Référence visuelle et version**
+- Accueil v0.1 : [design-preview/](../design-preview/) (commit `7840ffd` + retouches sémantiques, rendu identique). Preuves : [captures](../design-preview/evidence/) 1440 et 390 px, clair et sombre, du 22/12/2026.
+- Décisions visuelles et document historique de l'accueil : [UXUI_DESIGN_SYSTEM.md](UXUI_DESIGN_SYSTEM.md). Règles universelles : [DESIGN.md](DESIGN.md) (modèle à importer, voir ci-dessous). Entretien : [FRONTEND.md](FRONTEND.md).
+- **Validation visuelle de Pierre** : le 22/12/2026 à 03h22 (Paris), puis reprise après retouches validée à 07h36. Source : [fiche Notion](https://app.notion.com/p/43d282ff070c80aa886ee0939816530c) et les quatre captures de `design-preview/evidence/`.
+- À conserver : composants, tokens et comportements de l'accueil (recherche, suggestions, résultats, cartes, thème, dialogue natif). État simulé : la connexion (dialogue d'information) jusqu'au lot 2.
+
+**Documents de passation.** [PRD.md](PRD.md) (exigences), [APP_FLOW.md](APP_FLOW.md) (parcours et écrans, sept parcours conformes à la fiche Notion d'après la comparaison de Dot), [ARCHITECTURE.md](ARCHITECTURE.md), [GLOSSARY.md](GLOSSARY.md), [DESIGN.md](DESIGN.md), [UXUI_DESIGN_SYSTEM.md](UXUI_DESIGN_SYSTEM.md), plan validé : [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+
+**État au 22/12/2026, 08h20 (Paris)**
+- Pierre autorise le **lot 1 seulement**, en local (« Corriger et lancer le lot 1 »). L'arbitrage A1 bloque le lot 2. Aucun push, merge, déploiement, production ni VPS.
+- Neon : Dot a vérifié le projet existant `Wikiapp` (région EU) ; seule la branche de production existe ; aucun `DATABASE_URL` local. Ne jamais toucher la production ni provisionner de service sans accord.
+- Q3, Q6 et Q8 (règles de comptage) : appliquées au lot 1 comme **hypothèses DEV réversibles**, en attente de décision de Pierre ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) §4).
+- Reste ouvert : import du modèle universel `DESIGN.md` (dossier BOITES-A-OUTILS non lisible par Claude Code le 22/12/2026) : Dot. Arbitrage A1 et Q1, Q2, Q4, Q5, Q7 : Pierre.
+
 ## Périmètre validé
 
 - Version B retenue — Recherche via l’API REST publique de Wikipédia, suggestions automatiques, résultats cliquables avec titre, extrait et miniature si disponible, ouverture de l’article sur Wikipédia, mode sombre, interface responsive, chargement et erreurs.
@@ -33,9 +51,9 @@
 
 - Direction visuelle : Codex intervient uniquement sur la page d’accueil. Pierre valide le design.
 - Claude Code construit le frontend de l’application selon l’app flow et le design validés. Codex contrôle les lots, sans concevoir les autres écrans.
-- Parcours, écrans et états à couvrir : reprendre l’app flow validé au cadrage.
-- Aperçu ou captures, design system et frontend retenu : liens à renseigner.
-- Validation visuelle de Pierre : résultat et date à renseigner.
+- Parcours, écrans et états à couvrir : [APP_FLOW.md](APP_FLOW.md), mis en forme depuis l’app flow validé au cadrage.
+- Aperçu : [design-preview/](../design-preview/) · captures : [evidence/](../design-preview/evidence/) · design system : [UXUI_DESIGN_SYSTEM.md](UXUI_DESIGN_SYSTEM.md) · frontend retenu : l’aperçu, à réutiliser sans reconstruction.
+- Validation visuelle de Pierre : 22/12/2026, 03h22, reprise à 07h36 (voir Passation).
 
 ## Brief de la page d’accueil pour Codex
 

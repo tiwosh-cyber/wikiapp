@@ -38,7 +38,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 #root { display: flex; flex-direction: column; min-height: 100svh; }
-main { flex: 1; }
+main { flex: 1; padding-bottom: 44px; }
 button, input { font: inherit; }
 button { cursor: pointer; }
 a { color: inherit; text-decoration: none; }
@@ -76,13 +76,12 @@ h1, h2, h3, p { margin: 0; }
 .suggestions a:hover, .suggestions a:focus-visible { background: var(--hover); }
 .suggestions svg, h3 svg { inline-size: 16px; block-size: 16px; color: var(--accent); }
 
-.content { padding-bottom: 44px; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-top: 1px solid var(--control); padding: 16px 0 18px; }
 .section-head h2, dialog h2 { font-size: clamp(23px, 3.4vw, 35px); letter-spacing: -.055em; line-height: 1.15; overflow-wrap: anywhere; }
 .section-head time { color: var(--muted); font-weight: 650; font-size: 14px; white-space: nowrap; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-.media { position: relative; background: var(--image-well); }
+.media { position: relative; background: var(--image-well); margin: 0; }
 .card .media { height: 157px; }
 .media img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 34%; }
 .credit { position: absolute; right: 5px; bottom: 5px; background: #19212a; color: white; font-size: 11px; padding: 4px 6px; border-radius: 4px; }
