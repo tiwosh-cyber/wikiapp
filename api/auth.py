@@ -27,6 +27,9 @@ def user_id(authorization: str) -> str:
     if scheme.lower() != 'bearer' or not token or not jwks_url or not allowed:
         raise HTTPException(401, 'Session invalide')
     audience = os.environ.get('NEON_AUTH_AUDIENCE')
+    # Hors DEV (Vercel Preview/Production, VERCEL_ENV toujours défini par Vercel) : audience obligatoire, refus sinon.
+    if not audience and os.environ.get('VERCEL_ENV', 'development') != 'development':
+        raise HTTPException(503, 'Authentification mal configurée')
     try:
         key = jwks_client(jwks_url).get_signing_key_from_jwt(token)
         claims = jwt.decode(

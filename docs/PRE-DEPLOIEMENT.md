@@ -1,0 +1,41 @@
+# WikiApp — pré-déploiement (lot 4)
+
+État au 22/12/2026 : préparé par Claude en DEV, **rien n'est déployé ni validé**. Verdict attendu : GO / GO AVEC RÉSERVES / NO GO par Dot et Codex, puis accord de Pierre sur le SHA. Procédure : [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Gates bloquants (aucune ouverture publique tant qu'une case reste vide)
+
+| Gate | Statut | Qui |
+|---|---|---|
+| G1 — Textes légaux : champs « À compléter » de `/confidentialite` et `/mentions-legales` remplis et validés (éditeur, contact, hébergeur, base légale, durées, cookies Neon Auth, régions) | **Ouvert** | Pierre |
+| G2 — Q1 durées de conservation (historique, agrégats), Q5 suppression de compte | **Ouvert** | Pierre |
+| G3 — Q2 seuil de rareté (5) et liste de termes sensibles du Top 10 | **Ouvert** (propositions DEV) | Pierre |
+| G4 — T-JWT : `iss`, `aud`, `sub` réels d'un jeton DEV ; `NEON_AUTH_AUDIENCE` renseignée avec l'`aud` observé. Si le jeton Neon n'a **pas** de claim `aud`, la règle « audience obligatoire hors DEV » bloque toute connexion : arbitrage Pierre requis | **Ouvert** | Dot/Codex |
+| G5 — A1 liaison Google : voir ci-dessous. Google reste **désactivé** (`GOOGLE_ENABLED = false`) | **Ouvert, non validé** | Pierre |
+| G6 — SMTP propre et réinitialisation du mot de passe : Neon documente le SMTP partagé pour le DEV seulement ; SMTP de production, expéditeur et test de réception réels | **Ouvert, non validé** (aucun e-mail envoyé) | Pierre/Dot |
+| G7 — Domaines de confiance Neon Auth (URL Preview puis domaine final) ; nom de domaine final | **Ouvert** | Dot |
+| G8 — H1 montage Vercel (Vite + `api/index.py`, même origine) prouvé sur Preview **protégée** ; vérifier que `api/auth.py` n'est pas exposé comme fonction utile (sinon arbitrage de structure) | **Ouvert** (pas de Preview publique autorisée) | Dot |
+| G9 — En-têtes de sécurité (`vercel.json`) vérifiés sur Preview : CSP sans erreur console (Wikipédia, images, Neon Auth), puis `connect-src https://*.neon.tech` restreint à l'hôte Neon Auth exact | **Ouvert** | Codex |
+| G10 — Migrations 001→004 appliquées sur la branche Neon de production **avant** le code du lot 3 ; premier admin inséré en SQL | **Ouvert** | Dot, accord Pierre |
+| G11 — Limitation de débit (pare-feu Vercel), sans IP persistante ; H2 connexions poolées ; H3 budget gratuit | **Ouvert** | Dot |
+| G12 — Aucun secret : dépôt et `frontend/dist` (voir commande) | Dépôt : **OK** (22/12, Claude) ; `dist` : à refaire après build | Codex |
+| G13 — QA lot 3 GO et intégration lot 2/3/4 sur `main` | **Ouvert** | Codex/Dot |
+
+## Arbitrage A1 (Google + association de méthodes)
+
+Vérifié le 22/12/2026 dans le code installé (`@neon/auth` 0.9.0) : aucune option `disableImplicitLinking`/`accountLinking` ni méthode `linkSocial` côté SDK client ; l'option n'existe que dans la configuration **serveur** de Better Auth (`@better-auth/core`, `init-options.ts`), que Neon Managed gère et n'expose pas. Documentation Neon : aucun réglage documenté (constat du plan §2, non rafraîchi en ligne dans cette session : recherche web refusée par les permissions). **Sécurité de la liaison explicite non prouvée → rien implémenté.**
+
+Décision demandée à Pierre (A1) :
+- (a) T-LINK en DEV (procédure plan §12) pour observer `account_not_linked` ou liaison implicite. Prérequis : accord pour un compte de test Google et un compte e-mail de test, réglage local non commité.
+- (b) Accepter la liaison implicite Managed pour un e-mail Google vérifié : modifie la décision initiale, risque GHSA-g38m-r43w-p2q7.
+- (c) Better Auth auto-hébergé avec `disableImplicitLinking: true` : changement de stack.
+- (d) Ouvrir sans Google (e-mail + mot de passe seulement), Google reporté : compatible avec le code actuel.
+
+## Questions humaines restantes
+Q1, Q2, Q4 (texte légal = G1), Q5 ; A1 ; choix du domaine ; SMTP de production ; identifiants Google propres si (a)/(b)/(c). Q3, Q6, Q7, Q8 : hypothèses DEV appliquées, à confirmer.
+
+## Vérification « aucun secret »
+```powershell
+git grep -nE "postgres(ql)?://[^ ]*:[^ ]*@|npg_[A-Za-z0-9]{8,}|GOCSPX-|BEGIN [A-Z ]*PRIVATE KEY"
+Select-String -Path frontend/dist/assets/* -Pattern "postgres://","npg_","DATABASE_URL","GOCSPX-"
+```
+Attendu : aucune ligne. Le bundle ne doit contenir que `VITE_NEON_AUTH_URL` (public par nature).

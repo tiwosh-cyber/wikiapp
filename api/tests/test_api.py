@@ -129,6 +129,21 @@ def test_audience_checked_only_when_configured(monkeypatch):
     assert client.get('/api/me', headers=bearer(make_token(aud='wikiapp'))).status_code == 503
 
 
+@pytest.mark.parametrize('env', ['preview', 'production', 'autre'])
+def test_audience_mandatory_outside_dev(monkeypatch, env):
+    monkeypatch.setenv('VERCEL_ENV', env)
+    assert client.get('/api/me', headers=bearer(make_token(aud='wikiapp'))).status_code == 503
+    assert client.post('/api/searches', json=search(), headers=bearer(make_token())).status_code == 503
+    monkeypatch.setenv('NEON_AUTH_AUDIENCE', 'wikiapp')
+    assert client.get('/api/me', headers=bearer(make_token())).status_code == 401
+    assert client.get('/api/me', headers=bearer(make_token(aud='autre'))).status_code == 401
+
+
+def test_audience_optional_in_dev(monkeypatch):
+    monkeypatch.setenv('VERCEL_ENV', 'development')
+    assert client.get('/api/me', headers=bearer(make_token())).status_code == 503  # 503 = base absente, jeton accepté
+
+
 def test_auth_not_configured_is_401(monkeypatch):
     monkeypatch.delenv('NEON_AUTH_JWKS_URL')
     assert client.get('/api/me', headers=bearer(make_token())).status_code == 401

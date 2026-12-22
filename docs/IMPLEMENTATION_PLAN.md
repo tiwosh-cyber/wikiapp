@@ -1,6 +1,6 @@
 # WikiApp — plan d'implémentation
 
-Statut : **plan validé ; lot 1 autorisé par Pierre le 22/12/2026 à 08h20 (Paris), en local uniquement**. Lot 2 autorisé en N+1 le 22/12/2026 à 08h44, en worktree isolé, sur base provisoire et **sans activation de Google ni de l'association (A1 ouvert)**. Lots 3 et 4 autorisés en DEV par Pierre le 22/12/2026 à 11h15 (enchaînement selon le workflow, sans mise en production) : lot 3 en N+1 dans le worktree `WikiApp-lot3`, base provisoire `1ebaef7` ; lot 4 seulement après validation des impacts de N+1. Aucun push, merge, déploiement, production, VPS ni provisionnement de service. Suivi : lot 1 §11, lot 2 §12, lot 3 §13.
+Statut : **plan validé ; lot 1 autorisé par Pierre le 22/12/2026 à 08h20 (Paris), en local uniquement**. Lot 2 autorisé en N+1 le 22/12/2026 à 08h44, en worktree isolé, sur base provisoire et **sans activation de Google ni de l'association (A1 ouvert)**. Lots 3 et 4 autorisés en DEV par Pierre le 22/12/2026 à 11h15 (enchaînement selon le workflow, sans mise en production) : lot 3 en N+1 dans le worktree `WikiApp-lot3`, base provisoire `1ebaef7` ; lot 4 seulement après validation des impacts de N+1. **Lot 4 autorisé par Pierre le 22/12/2026 (DEV)** : lot 2 validé et fusionné (`1ebaef7`), lot 3 `9f5f28b` en QA Codex ; worktree `WikiApp-lot4`, report validé de Google, A1, SMTP/réinitialisation et audience au lot 4. Aucun push, merge, déploiement, production, VPS ni provisionnement de service. Suivi : lot 1 §11, lot 2 §12, lot 3 §13, lot 4 §14.
 
 ## 1. Contexte et état constaté
 
@@ -376,3 +376,21 @@ Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, l
 **Passation Codex** : QA sur le SHA du commit « feat(lot3) » que Dot crée sur `feature/wikiapp-lot3` : appliquer 001→004 sur branche Neon DEV/test, `test_db.py` avec `TEST_DATABASE_URL`, `npm run test:admin`, revue visuelle des 6 captures, parcours DEV avec un compte de test inséré dans `admin_users` par Dot (aucun compte créé par Claude).
 
 **Contrôle ciblé relayé par Dot, 22/12/2026 11h30 Paris** : Claude rapporte 131 tests API hors ligne et build réussis ; `npm run test:admin` exécuté par Dot : 5 scénarios Chrome simulés réussis (refus anonyme et compte ordinaire, admin autorisé, déconnexion, responsive 1440/768/390 clair/sombre). SQL DEV et parcours admin réel à vérifier par Codex ; aucune migration 004 appliquée ni rôle admin réel affecté.
+
+## 14. Suivi du lot 4 (N+1, pré-déploiement)
+
+**Statut : livré en local, non commité (Dot commite), rien déployé.** Branche `feature/wikiapp-lot4`, base `9f5f28b`. Gates et décisions : [PRE-DEPLOIEMENT.md](PRE-DEPLOIEMENT.md) ; procédure : [DEPLOYMENT.md](DEPLOYMENT.md).
+
+**Livré**
+- Audience JWT obligatoire hors DEV (`api/auth.py`) : si `VERCEL_ENV` (défini par Vercel) ≠ `development` et `NEON_AUTH_AUDIENCE` vide → 503, jamais d'acceptation sans `aud`. DEV local inchangé. Tests `test_api.py` (preview/production/autre → 503 sans audience, 401 si `aud` absent ou erroné ; DEV facultatif) ; `conftest.py` neutralise `VERCEL_ENV`.
+- Pages `/confidentialite` et `/mentions-legales` (`frontend/src/Legal.tsx`, `article`/`section`, bandeau « Document provisoire »). Faits issus de DATA.md seulement ; tout champ inconnu marqué « À compléter » (`mark`). Liens dans un `nav` du pied de page (`aria-current`, navigation sans rechargement). **Changement visuel du pied de page** : `compare.mjs` signalera une différence attendue, à valider par Pierre.
+- `vercel.json` : CSP (Wikipédia, images Wikimedia, `https://*.neon.tech` à restreindre), HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store` sur `/api/*`.
+- Migration : aucune nouvelle ; 004 (lot 3) placée **avant** le code dans DEPLOYMENT.md (G10).
+- A1 : vérifié dans le code installé, non sécurisable sans réglage serveur Neon ; rien implémenté, arbitrage précisé (option (d) ajoutée : ouverture sans Google). Google, SMTP/réinitialisation de production : gates G5/G6 **non validés**.
+- Aucun secret dans le dépôt (grep 22/12, motifs Postgres/Neon/Google/clés privées) ; `.gitignore` couvre `.env*`, `*.pem`, `*.key`.
+
+**Contrôle ciblé Claude (22/12/2026)** : `pytest`, `npm ci`/`npm run build` **non exécutés** (python et npm refusés par les permissions de la session ; `node_modules` absent du worktree). Recherche web refusée : documentation Neon non rafraîchie en ligne.
+
+**À faire par Codex** : `pytest api/tests`, `npm ci && npm run build`, `test:auth`, `test:session`, `test:admin`, `verify.mjs` (pied de page), `compare.mjs` (différence attendue au pied de page uniquement), navigation clavier vers les pages légales 390/768/1440 clair/sombre, absence d'erreur CSP, grep de secrets dans `dist`.
+
+**Contrôle ciblé relayé par Dot (22/12/2026, 12h33 Paris)** : 135 tests API hors ligne réussis et build Vite/TypeScript réussi. QA réelle lot 3 a observé un JWT EdDSA avec audience égale à l'origine HTTPS Neon Auth et a obtenu 200/401/403 avec validation de cette audience en DEV. Le code lot 4 reste à contrôler sur sa version intégrée ; valeur attendue à renseigner dans la cible avant ouverture. Aucun déploiement, SMTP ni Google activé. Lot 3 est NO GO ciblé (classements après filtrage), correction en parallèle ; intégration des impacts requise avant QA lot 4.

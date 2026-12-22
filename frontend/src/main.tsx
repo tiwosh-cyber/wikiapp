@@ -7,6 +7,7 @@ import { Admin } from './Admin'
 import { auth, authToken, currentUser, forgetToken } from './auth'
 import type { User } from './auth'
 import { AuthDialog } from './AuthDialog'
+import { Notice, Privacy } from './Legal'
 import { mediaCredit, onThisDay, search } from './wikipedia'
 import type { Article, HistoryEntry } from './wikipedia'
 import './style.css'
@@ -83,7 +84,7 @@ function App() {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const focusResults = useRef(false)
-  // Trois vues sans routeur (plan §3) : /, /compte, /admin.
+  // Vues sans routeur (plan §3) : /, /compte, /admin, /confidentialite, /mentions-legales.
   const [path, setPath] = useState(() => location.pathname)
   // undefined : session en cours de lecture (chargement, retour d'onglet) ; false : lecture en échec (état
   // inconnu, données privées masquées) ; null : anonyme confirmé par une réponse saine ; User : connecté.
@@ -318,7 +319,7 @@ function App() {
       </div>
     </header>
 
-    {path === '/admin' ? <main>
+    {path === '/confidentialite' ? <main><Privacy /></main> : path === '/mentions-legales' ? <main><Notice /></main> : path === '/admin' ? <main>
       {/* Remonté à chaque changement d'identité : aucune donnée d'un compte précédent ne reste affichée. */}
       <Admin key={user ? user.id : String(user)} user={user} />
     </main> : path === '/compte' ? <main>
@@ -379,6 +380,7 @@ function App() {
 
     <footer className="shell footer">
       <span>WikiApp</span>
+      <nav aria-label="Informations légales"><a href="/confidentialite" aria-current={path === '/confidentialite' ? 'page' : undefined} onClick={go('/confidentialite')}>Confidentialité</a> · <a href="/mentions-legales" aria-current={path === '/mentions-legales' ? 'page' : undefined} onClick={go('/mentions-legales')}>Mentions légales</a></nav>
       <span>Textes de <a href="https://fr.wikipedia.org/" target="_blank" rel="noreferrer">Wikipédia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noreferrer">CC BY-SA</a></span>
     </footer>
 

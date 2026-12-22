@@ -122,6 +122,12 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
 .auth form[method="dialog"] { margin-top: 10px; }
 .who { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .account { padding-top: 40px; }
+.legal { padding-block: 40px; max-width: 72ch; }
+.legal h2 { margin: 28px 0 8px; }
+.legal ul { padding-left: 1.2em; }
+.legal a { text-decoration: underline; text-underline-offset: .2em; }
+.legal-draft, .todo { border-radius: 6px; padding: 2px 6px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: inherit; }
+.legal-draft { padding: 10px 12px; }
 .account-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .account .form-error { margin-top: 10px; }
 .history li { justify-content: space-between; }
