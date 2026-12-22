@@ -1,0 +1,2 @@
+# WikiApp — phase UX/UI uniquement
+Lire WORKFLOW.md et les skills architecture (pour contexte) et ux-ui/prototype/UI.md, frontend pertinents dans la boîte à outils locale Bureau/PROJET LOCAL/BOITES-A-OUTILS. Lire docs/START_HERE.md et docs/ARCHITECTURE.md. Codex conçoit la page d'accueil uniquement. Pas de Claude Code, backend, authentification réelle, création Neon ou déploiement, GitHub push/merge sans nouvelle validation. Préserver les décisions et produire un aperçu vérifiable sur PC et mobile. Dot suit Notion. Ne jamais exposer de secrets.

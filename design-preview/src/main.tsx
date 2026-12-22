@@ -1,0 +1,265 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
+import { createRoot } from 'react-dom/client'
+import { mediaCredit, onThisDay, search } from './wikipedia'
+import type { Article, HistoryEntry } from './wikipedia'
+import './style.css'
+
+const paths = {
+  search: 'M20 20l-4.5-4.5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
+  moon: 'M20 15.4A8.5 8.5 0 0 1 8.6 4 8.5 8.5 0 1 0 20 15.4Z',
+  sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
+  person: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  arrow: 'M6 18 18 6 M8 6h10v10',
+  x: 'M6 6l12 12M18 6 6 18',
+}
+
+function Icon({ name }: { name: keyof typeof paths }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>
+}
+
+type Results =
+  | { kind: 'home' }
+  | { kind: 'loading' | 'error'; query: string }
+  | { kind: 'ready'; query: string; articles: Article[] }
+
+function CardImage({ article }: { article: Article }) {
+  const [failed, setFailed] = useState(false)
+  if (!article.image || failed) return null
+  return <div className="media">
+    <img src={article.image} alt="" onError={() => setFailed(true)} />
+    <a className="credit" href={mediaCredit(article.image)} target="_blank" rel="noreferrer" aria-label={`Crédit de l’image — ${article.title} (nouvel onglet)`}>Crédit image</a>
+  </div>
+}
+
+function Cards({ entries, date }: { entries: HistoryEntry[]; date: Date }) {
+  if (!entries.length) return null
+  const label = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' }).format(date)
+  return <section aria-labelledby="history-title">
+    <div className="section-head">
+      <h2 id="history-title">Ce jour dans l’histoire</h2>
+      <time dateTime={`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`}>{label}</time>
+    </div>
+    <div className="cards">
+      {entries.map(entry => <article className="card" key={entry.text}>
+        <CardImage article={entry} />
+        <div className="card-body">
+          <span className="year">{entry.year}</span>
+          <h3><a href={entry.url} target="_blank" rel="noreferrer" aria-label={`${entry.title} (nouvel onglet)`}>{entry.title} <Icon name="arrow" /></a></h3>
+          <p>{entry.text}</p>
+        </div>
+      </article>)}
+    </div>
+  </section>
+}
+
+function themePreference() {
+  const stored = localStorage.getItem('wikiapp-theme')
+  return stored === 'dark' || stored === 'light' ? stored : null
+}
+
+function App() {
+  const [theme, setTheme] = useState(themePreference)
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const dark = theme ? theme === 'dark' : systemDark
+  const [date] = useState(() => new Date())
+  const [cards, setCards] = useState<HistoryEntry[]>([])
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<Results>({ kind: 'home' })
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestions, setSuggestions] = useState<Article[]>([])
+  const [suggestionSignal, setSuggestionSignal] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const searchRequest = useRef<AbortController | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const focusResults = useRef(false)
+
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const update = () => setSystemDark(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  }, [dark])
+
+  useEffect(() => {
+    const request = new AbortController()
+    onThisDay(date, request.signal).then(setCards).catch(() => {})
+    return () => request.abort()
+  }, [date])
+
+  useEffect(() => {
+    if (!suggesting || query.trim().length < 2) return
+    const request = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const articles = await search(query.trim(), 'title', request.signal)
+        if (!request.signal.aborted) {
+          setSuggestions(articles)
+          setSuggestionSignal(articles.length ? `${articles.length} suggestions disponibles.` : '')
+        }
+      } catch {
+        if (!request.signal.aborted) setSuggestionSignal('Suggestions indisponibles. Vous pouvez lancer la recherche.')
+      }
+    }, 240)
+    return () => {
+      clearTimeout(timer)
+      request.abort()
+    }
+  }, [query, suggesting])
+
+  useEffect(() => {
+    if (focusResults.current && results.kind === 'loading') {
+      heading.current?.focus({ preventScroll: true })
+      focusResults.current = false
+    }
+  }, [results])
+
+  function closeSuggestions() {
+    setSuggesting(false)
+    setSuggestions([])
+    setSuggestionSignal('')
+  }
+
+  function edit(value: string) {
+    setQuery(value)
+    setSuggestions([])
+    setSuggestionSignal('')
+    setSuggesting(true)
+    if (!value.trim()) {
+      searchRequest.current?.abort()
+      setResults({ kind: 'home' })
+    }
+  }
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    const term = query.trim()
+    closeSuggestions()
+    if (!term) {
+      edit('')
+      input.current?.focus()
+      return
+    }
+    searchRequest.current?.abort()
+    const request = new AbortController()
+    searchRequest.current = request
+    focusResults.current = true
+    setResults({ kind: 'loading', query: term })
+    try {
+      const articles = await search(term, 'page', request.signal)
+      if (!request.signal.aborted) setResults({ kind: 'ready', query: term, articles })
+    } catch {
+      if (!request.signal.aborted) setResults({ kind: 'error', query: term })
+    }
+  }
+
+  function searchKeys(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key === 'Escape' && suggesting) {
+      event.preventDefault()
+      input.current?.focus()
+      closeSuggestions()
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const links = Array.from(list.current?.querySelectorAll('a') ?? [])
+    if (!links.length) return
+    const index = links.indexOf(document.activeElement as HTMLAnchorElement)
+    if (index < 0 && event.target !== input.current) return
+    event.preventDefault()
+    if (event.key === 'ArrowDown') links[(index + 1) % links.length].focus()
+    else if (index > 0) links[index - 1].focus()
+    else if (index === 0) input.current?.focus()
+    else links.at(-1)?.focus()
+  }
+
+  function toggleTheme() {
+    const next = dark ? 'light' : 'dark'
+    localStorage.setItem('wikiapp-theme', next)
+    setTheme(next)
+  }
+
+  return <>
+    <header className="bar">
+      <div className="shell bar-inner">
+        <a className="wordmark" href="./" onClick={event => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          edit('')
+          closeSuggestions()
+          input.current?.focus()
+        }}><span className="monogram" aria-hidden="true">W</span>WikiApp</a>
+        <div className="commands">
+          <button type="button" className="icon-button" aria-label={dark ? 'Activer le thème clair' : 'Activer le thème sombre'} onClick={toggleTheme}><Icon name={dark ? 'sun' : 'moon'} /></button>
+          <button type="button" className="sign-in" onClick={() => dialog.current?.showModal()}><Icon name="person" />Connexion</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section className="hero" aria-labelledby="page-title">
+        <h1 id="page-title">WikiApp<span aria-hidden="true">.</span></h1>
+        <p>Explorez Wikipédia en français.</p>
+        <form className="search" role="search" aria-label="Wikipédia" onSubmit={submit}
+          onKeyDown={searchKeys} onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) closeSuggestions()
+          }}>
+          <div className="search-box">
+            <label htmlFor="search-input" className="search-label"><Icon name="search" /><span className="sr-only">Rechercher sur Wikipédia</span></label>
+            <input id="search-input" ref={input} value={query} onChange={event => edit(event.target.value)} onFocus={() => setSuggesting(true)}
+              placeholder="Rechercher sur Wikipédia" autoComplete="off" maxLength={300} enterKeyHint="search" />
+            {query && <button className="icon-button clear" type="button" aria-label="Effacer la recherche" onClick={() => { edit(''); input.current?.focus() }}><Icon name="x" /></button>}
+            <button type="submit" className="primary">Rechercher</button>
+          </div>
+          <span className="sr-only" role="status">{suggestionSignal}</span>
+          {suggesting && suggestions.length > 0 && <ul className="suggestions" ref={list} aria-label="Suggestions Wikipédia">
+            {suggestions.map(article => <li key={article.url}><a href={article.url} target="_blank" rel="noreferrer" onClick={() => {
+              input.current?.focus()
+              closeSuggestions()
+            }} aria-label={`${article.title} (nouvel onglet)`}><span>{article.title}</span><Icon name="arrow" /></a></li>)}
+          </ul>}
+        </form>
+      </section>
+
+      <div className="shell content">
+        {results.kind === 'home' ? <Cards entries={cards} date={date} /> : <section aria-labelledby="results-title">
+          <div className="section-head"><h2 id="results-title" ref={heading} tabIndex={-1}>Résultats pour « {results.query} »</h2></div>
+          <div role="status" className={results.kind === 'ready' && results.articles.length ? 'sr-only' : 'result-status'}>
+            {results.kind === 'loading' && <><span className="spinner" aria-hidden="true" /> Recherche en cours…</>}
+            {results.kind === 'error' && 'Wikipédia est momentanément inaccessible. Votre recherche est conservée.'}
+            {results.kind === 'ready' && (results.articles.length
+              ? `${results.articles.length} résultats affichés.`
+              : 'Aucun résultat. Essayez d’autres mots-clés.')}
+          </div>
+          {results.kind === 'error' && <button type="button" className="sign-in retry" onClick={() => void submit()}>Réessayer</button>}
+          {results.kind === 'ready' && results.articles.length > 0 && <ul className="results">
+            {results.articles.map(article => <li key={article.url}>
+              <CardImage article={article} />
+              <div>
+                <h3><a href={article.url} target="_blank" rel="noreferrer" aria-label={`${article.title} (nouvel onglet)`}>{article.title} <Icon name="arrow" /></a></h3>
+                {article.text && <p>{article.text}</p>}
+              </div>
+            </li>)}
+          </ul>}
+        </section>}
+      </div>
+    </main>
+
+    <footer className="shell footer">
+      <span>WikiApp</span>
+      <span>Textes de <a href="https://fr.wikipedia.org/" target="_blank" rel="noreferrer">Wikipédia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noreferrer">CC BY-SA</a></span>
+    </footer>
+
+    <dialog ref={dialog} aria-labelledby="dialog-title">
+      <h2 id="dialog-title">Connexion</h2>
+      <p>La connexion n’est pas encore disponible dans cet aperçu. Vous pouvez continuer à rechercher sur Wikipédia.</p>
+      <form method="dialog"><button className="primary">Fermer</button></form>
+    </dialog>
+  </>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)
