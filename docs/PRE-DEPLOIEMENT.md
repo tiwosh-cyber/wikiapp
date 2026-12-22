@@ -9,7 +9,7 @@
 | G1 — Textes légaux : champs « À compléter » de `/confidentialite` et `/mentions-legales` remplis et validés (éditeur, contact, hébergeur, base légale, durées, cookies Neon Auth, régions) | **Ouvert** | Pierre |
 | G2 — Q1 durées de conservation (historique, agrégats), Q5 suppression de compte | **Ouvert** | Pierre |
 | G3 — Q2 seuil de rareté (5) et liste de termes sensibles du Top 10 | **Ouvert** (propositions DEV) | Pierre |
-| G4 — T-JWT : `iss`, `aud`, `sub` réels d'un jeton DEV ; `NEON_AUTH_AUDIENCE` renseignée avec l'`aud` observé. Si le jeton Neon n'a **pas** de claim `aud`, la règle « audience obligatoire hors DEV » bloque toute connexion : arbitrage Pierre requis | **Ouvert** | Dot/Codex |
+| G4 — T-JWT : `iss`, `aud`, `sub` réels d'un jeton DEV ; `NEON_AUTH_AUDIENCE` renseignée avec l'`aud` observé. Si le jeton Neon n'a **pas** de claim `aud`, la règle « audience obligatoire hors DEV » bloque toute connexion : arbitrage Pierre requis. **Preuve DEV (QA lot 3)** : jeton EdDSA avec `aud` = origine HTTPS de Neon Auth (schéma + hôte de `VITE_NEON_AUTH_URL`), 200/401/403 avec audience validée ; reste à renseigner cette origine pour la cible et la re-vérifier | **Ouvert (preuve DEV acquise)** | Dot/Codex |
 | G5 — A1 liaison Google : voir ci-dessous. Google reste **désactivé** (`GOOGLE_ENABLED = false`) | **Ouvert, non validé** | Pierre |
 | G6 — SMTP propre et réinitialisation du mot de passe : Neon documente le SMTP partagé pour le DEV seulement ; SMTP de production, expéditeur et test de réception réels | **Ouvert, non validé** (aucun e-mail envoyé) | Pierre/Dot |
 | G7 — Domaines de confiance Neon Auth (URL Preview puis domaine final) ; nom de domaine final | **Ouvert** | Dot |

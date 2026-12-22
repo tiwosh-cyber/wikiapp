@@ -3,6 +3,7 @@ import os
 import re
 import unicodedata
 from datetime import timedelta
+from itertools import islice
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -213,8 +214,21 @@ def displayable(label: str) -> bool:
     return term_eligible(normalize_term(label)) and not words & (SENSITIVE | extra)
 
 
-def top10(rows: list[tuple]) -> list[dict]:
-    return [{'label': label, 'count': count} for label, count in rows if displayable(label)][:10]
+def top10(rows) -> list[dict]:
+    # islice : on cesse de consommer `rows` (donc de lire des lots) dès les 10 libellés admissibles trouvés.
+    return [{'label': label, 'count': count}
+            for label, count in islice(((l, c) for l, c in rows if displayable(l)), 10)]
+
+
+def batches(sql: str, params: tuple, size: int = 200):
+    # Lots successifs du classement : le filtre de confidentialité (Python) ne peut plus vider le Top 10.
+    offset = 0
+    while True:
+        rows, _ = run(f'{sql} LIMIT %s OFFSET %s', (*params, size, offset))
+        yield from rows
+        if len(rows) < size:
+            return
+        offset += size
 
 
 @app.get('/api/admin/stats')
@@ -228,10 +242,10 @@ def admin_stats(uid: Session, days: Annotated[int, Query(ge=1, le=365)] = 30):
     [(today, previous)], _ = run(f'SELECT {TODAY}, coalesce(sum(searches), 0) FROM search_daily '
                                  f'WHERE day > {TODAY} - %s::int AND day <= {TODAY} - %s::int', (2 * days, days))
     threshold = rank_threshold()
-    # shortcut: 200 candidats filtrés ensuite en Python ; filtrer en SQL si les exclusions vident un jour le Top 10.
-    ranking = 'SELECT {0}, sum(count) AS n FROM {1} WHERE ' + period + ' GROUP BY {0} HAVING sum(count) >= %s ORDER BY n DESC, {0} LIMIT 200'
-    terms, _ = run(ranking.format('term', 'term_daily'), (days, threshold))
-    titles, _ = run(ranking.format('title', 'click_daily'), (days, threshold))
+    # Ordre total (n DESC, libellé) : pagination par OFFSET déterministe.
+    ranking = 'SELECT {0}, sum(count) AS n FROM {1} WHERE ' + period + ' GROUP BY {0} HAVING sum(count) >= %s ORDER BY n DESC, {0}'
+    top_terms = top10(batches(ranking.format('term', 'term_daily'), (days, threshold)))
+    top_articles = top10(batches(ranking.format('title', 'click_daily'), (days, threshold)))
 
     by_day = {}
     for day, signed_in, searches, zero, failed, answered in daily:
@@ -270,6 +284,6 @@ def admin_stats(uid: Session, days: Annotated[int, Query(ge=1, le=365)] = 30):
             'zeroResultRate': zero / answered if answered else None,
             'unknownDays': len(series) - len(measured),
         },
-        'topTerms': top10(terms),
-        'topArticles': top10(titles),
+        'topTerms': top_terms,
+        'topArticles': top_articles,
     }

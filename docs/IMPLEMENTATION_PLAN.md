@@ -367,7 +367,7 @@ Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, l
 - Responsive 1440/768/390 clair/sombre : `admin.test.mjs` 5 (captures non versionnées).
 
 **Limites et réserves lot 3**
-- Seuil 5 et liste sensible : propositions DEV non validées (Q2) ; filtrage par mots entiers (un terme sensible orthographié autrement passe). Les 200 premiers candidats seulement sont filtrés (largement suffisant pour un Top 10).
+- Seuil 5 et liste sensible : propositions DEV non validées (Q2) ; filtrage par mots entiers (un terme sensible orthographié autrement passe).
 - Jours antérieurs à 004 : part sans résultat inconnue (pas de reconstitution). Un résultat reçu plus d'un jour après sa soumission (reçu purgé) reste recompté (réserve lot 1 inchangée).
 - Ordre de déploiement : migration 004 avant le code du lot 3 (sinon 503 sur `POST /api/searches`). À intégrer au lot 4.
 - En-tête administrateur à moins de 390 px non vérifié.
@@ -377,9 +377,19 @@ Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, l
 
 **Contrôle ciblé relayé par Dot, 22/12/2026 11h30 Paris** : Claude rapporte 131 tests API hors ligne et build réussis ; `npm run test:admin` exécuté par Dot : 5 scénarios Chrome simulés réussis (refus anonyme et compte ordinaire, admin autorisé, déconnexion, responsive 1440/768/390 clair/sombre). SQL DEV et parcours admin réel à vérifier par Codex ; aucune migration 004 appliquée ni rôle admin réel affecté.
 
+**Correction 1 après QA NO GO (`9f5f28b`, gravité moyenne), 22/12/2026** — `api/index.py` seul ; filtre de confidentialité, seuil, SQL des agrégats et frontend inchangés.
+- Défaut : `LIMIT 200` appliqué en SQL avant le filtre Python des libellés ; 200 libellés sensibles mieux classés vidaient les deux Top 10.
+- Correctif : classement lu par lots de 200 (`batches`, `LIMIT/OFFSET` sur l'ordre total `n DESC, libellé`, donc déterministe) ; `top10` consomme les lots à la demande et s'arrête dès 10 libellés admissibles (ou fin du classement). Volume lu borné par le nombre de libellés exclus devant les 10 admissibles.
+- Tests : `test_api.py::test_top10_reads_batches_past_200_sensitive_labels` (hors ligne : 450 sensibles devant les admissibles, 3 lots lus puis arrêt) ; `test_db.py::test_admin_top10_survives_more_than_200_sensitive_labels` (reproduction QA : 201 « sida » ×20 devant un admissible ×5, termes et articles, via `GET /api/admin/stats`).
+- Contrôle : **non exécuté par Claude** (pytest/Python refusés par les permissions de la session). À lancer : `pytest api/tests/test_api.py` hors ligne ; `test_db.py` avec `TEST_DATABASE_URL` (Codex). Autres preuves réelles de la QA non rejouées (inchangées).
+
+Contrôle ciblé relayé par Dot : 132 tests API hors ligne réussis (2,02 s). QA réelle ciblée Codex à exécuter sur le correctif avant fusion.
+
+**Clôture lot 3 (22/12/2026)** : après la QA initiale Codex (NO GO ciblé), Codex étant indisponible au retest, contrôle exceptionnel de la correction 1 par Dot : **132 tests API hors ligne et 2 tests SQL ciblés réels** réussis. Aperçu validé et **acceptation de Pierre à 13h29** ; seuil `STATS_MIN_COUNT` = **5, provisoire**. Fusion dans `main` : `6a4d7aa` ; ticket #3 fermé.
+
 ## 14. Suivi du lot 4 (N+1, pré-déploiement)
 
-**Statut : livré en local, non commité (Dot commite), rien déployé.** Branche `feature/wikiapp-lot4`, base `9f5f28b`. Gates et décisions : [PRE-DEPLOIEMENT.md](PRE-DEPLOIEMENT.md) ; procédure : [DEPLOYMENT.md](DEPLOYMENT.md).
+**Statut : commité (`2352074`), lot 3 accepté intégré (`6a4d7aa`, fusion non commitée), en attente de QA Codex ; rien déployé.** Branche `feature/wikiapp-lot4`, base `9f5f28b`. Gates et décisions : [PRE-DEPLOIEMENT.md](PRE-DEPLOIEMENT.md) ; procédure : [DEPLOYMENT.md](DEPLOYMENT.md).
 
 **Livré**
 - Audience JWT obligatoire hors DEV (`api/auth.py`) : si `VERCEL_ENV` (défini par Vercel) ≠ `development` et `NEON_AUTH_AUDIENCE` vide → 503, jamais d'acceptation sans `aud`. DEV local inchangé. Tests `test_api.py` (preview/production/autre → 503 sans audience, 401 si `aud` absent ou erroné ; DEV facultatif) ; `conftest.py` neutralise `VERCEL_ENV`.
@@ -394,3 +404,13 @@ Réserves maintenues avant toute ouverture, hors lot 1 : Q2, confidentialité, l
 **À faire par Codex** : `pytest api/tests`, `npm ci && npm run build`, `test:auth`, `test:session`, `test:admin`, `verify.mjs` (pied de page), `compare.mjs` (différence attendue au pied de page uniquement), navigation clavier vers les pages légales 390/768/1440 clair/sombre, absence d'erreur CSP, grep de secrets dans `dist`.
 
 **Contrôle ciblé relayé par Dot (22/12/2026, 12h33 Paris)** : 135 tests API hors ligne réussis et build Vite/TypeScript réussi. QA réelle lot 3 a observé un JWT EdDSA avec audience égale à l'origine HTTPS Neon Auth et a obtenu 200/401/403 avec validation de cette audience en DEV. Le code lot 4 reste à contrôler sur sa version intégrée ; valeur attendue à renseigner dans la cible avant ouverture. Aucun déploiement, SMTP ni Google activé. Lot 3 est NO GO ciblé (classements après filtrage), correction en parallèle ; intégration des impacts requise avant QA lot 4.
+
+**Intégration lot 3 → lot 4 (22/12/2026)** : `6a4d7aa` (lot 3 accepté) fusionné `--no-ff --no-commit` dans `feature/wikiapp-lot4` ; seul conflit `docs/IMPLEMENTATION_PLAN.md`, résolu en conservant §13 (correction 1, clôture) et §14. Correctif Top 10 (`api/index.py`, tests) repris tel quel. Statut : intégration non commitée (Dot commite).
+
+**Frontend sous la CSP de `vercel.json` (lecture du code par Claude)** : aucun `<script>` inline (Vite émet des fichiers) ; seul style inline : barre de volume de `Admin.tsx`, appliquée par React via CSSOM, non bloquée par `style-src 'self'` ; `innerHTML` de `wikipedia.ts` sur un nœud détaché (décodage d'entités), sans exécution ; images `upload`/`thumb.wikimedia.org`, appels `fr.wikipedia.org`, Neon Auth (`*.neon.tech`) et `/api` couverts. **Aucun défaut avéré, aucune correction.** Non exécutés par Claude : pytest, build, navigateur avec les en-têtes réels.
+
+**Audience JWT (G4, preuve DEV)** : la QA réelle lot 3 a observé un jeton EdDSA dont `aud` = **origine HTTPS de Neon Auth** (schéma + hôte de `VITE_NEON_AUTH_URL`, sans chemin), et obtenu 200/401/403 avec cette audience validée. Configuration : `NEON_AUTH_AUDIENCE` = cette origine, par environnement Neon Auth (valeur non secrète, volontairement non recopiée ici) ; Dot la renseigne dans Vercel avant ouverture et la re-vérifie sur un jeton de la cible.
+
+**QA lot 4 (Codex, sur le SHA intégré)** : liste « À faire par Codex » ci-dessus + `test_db.py` (001→004) avec `TEST_DATABASE_URL` ; 401 si `aud` absent/erroné et 503 hors DEV sans `NEON_AUTH_AUDIENCE` ; aucune erreur CSP en console sur `/`, article, `/compte`, `/admin` et pages légales, servis avec les en-têtes de `vercel.json`. Gates ouverts (PRE-DEPLOIEMENT.md) : G4 valeur cible à renseigner, G5 Google et G6 SMTP non validés, A1 non arbitré.
+
+Contrôle ciblé relayé par Dot après intégration du lot 3 : 136 tests API hors ligne réussis et build TypeScript/Vite réussi (22/12/2026). QA indépendante Codex sur SHA intégré attendue. Aucune mise en ligne.

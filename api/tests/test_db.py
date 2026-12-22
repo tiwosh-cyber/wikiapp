@@ -314,6 +314,19 @@ def test_admin_stats_match_reference_sql_without_individual_data(api):
     assert 'user-' not in str(body) and 'user_id' not in str(body)
 
 
+def test_admin_top10_survives_more_than_200_sensitive_labels(api):
+    # Reproduction du NO GO QA lot 3 : 201 libellés « sida » à 20 occurrences devant un libellé admissible à 5.
+    client, conn = api
+    conn.execute("INSERT INTO admin_users (user_id) VALUES ('user-a')")
+    conn.execute(f"INSERT INTO term_daily SELECT {TODAY}, 'sida ' || i, 20 FROM generate_series(1, 201) i")
+    conn.execute(f"INSERT INTO click_daily SELECT {TODAY}, 'Sida ' || i, 'result', 20 FROM generate_series(1, 201) i")
+    conn.execute(f"INSERT INTO term_daily VALUES ({TODAY}, 'mercure', 5)")
+    conn.execute(f"INSERT INTO click_daily VALUES ({TODAY}, 'Mercure (planète)', 'result', 5)")
+    body = client.get('/api/admin/stats?days=30', headers=A).json()
+    assert body['topTerms'] == [{'label': 'mercure', 'count': 5}]
+    assert body['topArticles'] == [{'label': 'Mercure (planète)', 'count': 5}]
+
+
 def test_history_injection_is_stored_as_text(api):
     client, conn = api
     query = "x'); DELETE FROM search_history; --"
