@@ -39,3 +39,7 @@ git grep -nE "postgres(ql)?://[^ ]*:[^ ]*@|npg_[A-Za-z0-9]{8,}|GOCSPX-|BEGIN [A-
 Select-String -Path frontend/dist/assets/* -Pattern "postgres://","npg_","DATABASE_URL","GOCSPX-"
 ```
 Attendu : aucune ligne. Le bundle ne doit contenir que `VITE_NEON_AUTH_URL` (public par nature).
+
+## Decision Pierre 22/12/2026 13h42
+
+V1 email/mot de passe uniquement. Google et association A1 reportes apres V1. Lot 4 accepte en DEV avec controle exceptionnel Dot (136 API offline, build, Chrome local avec CSP, recherche Wikipedia 12 resultats, navigation legale, clavier, responsive ; aucun motif de secret detecte). Codex indisponible avant QA. Code main 908a7f3 verifie. GO integration DEV ; NO GO ouverture publique. Ticket #4 ouvert pour mentions definitives, conservation/suppression, SMTP/reset, configuration cible et Preview Vercel. Aucun deploiement autorise. Cette decision remplace les anciennes demandes de QA/validation du lot 4.

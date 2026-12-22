@@ -414,3 +414,7 @@ Contrôle ciblé relayé par Dot : 132 tests API hors ligne réussis (2,02 s). Q
 **QA lot 4 (Codex, sur le SHA intégré)** : liste « À faire par Codex » ci-dessus + `test_db.py` (001→004) avec `TEST_DATABASE_URL` ; 401 si `aud` absent/erroné et 503 hors DEV sans `NEON_AUTH_AUDIENCE` ; aucune erreur CSP en console sur `/`, article, `/compte`, `/admin` et pages légales, servis avec les en-têtes de `vercel.json`. Gates ouverts (PRE-DEPLOIEMENT.md) : G4 valeur cible à renseigner, G5 Google et G6 SMTP non validés, A1 non arbitré.
 
 Contrôle ciblé relayé par Dot après intégration du lot 3 : 136 tests API hors ligne réussis et build TypeScript/Vite réussi (22/12/2026). QA indépendante Codex sur SHA intégré attendue. Aucune mise en ligne.
+
+## Decision Pierre 22/12/2026 13h42
+
+V1 email/mot de passe uniquement. Google et association A1 reportes apres V1. Lot 4 accepte en DEV avec controle exceptionnel Dot (136 API offline, build, Chrome local avec CSP, recherche Wikipedia 12 resultats, navigation legale, clavier, responsive ; aucun motif de secret detecte). Codex indisponible avant QA. Code main 908a7f3 verifie. GO integration DEV ; NO GO ouverture publique. Ticket #4 ouvert pour mentions definitives, conservation/suppression, SMTP/reset, configuration cible et Preview Vercel. Aucun deploiement autorise. Cette decision remplace les anciennes demandes de QA/validation du lot 4.
